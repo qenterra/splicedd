@@ -185,6 +185,7 @@ export function useSampleSearch() {
 
   return {
     query, setQuery,
+    clearQuery: () => refine({ query: "" }),
     params, refine,
     results, totalPages, options, loading, error,
 

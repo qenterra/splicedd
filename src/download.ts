@@ -20,7 +20,8 @@ export function concatBytes(parts: Uint8Array[]) {
 export async function readBody(
   resp: Response,
   onChunk: (chunk: Uint8Array) => void,
-  onProgress: (progress: number) => void
+  onProgress: (progress: number) => void,
+  signal?: AbortSignal
 ) {
   // The content length is that of the compressed data, which isn't what we might be reading.
   const total = resp.headers.get("content-encoding") == null
@@ -30,17 +31,26 @@ export async function readBody(
   let received = 0;
 
   const reader = resp.body!.getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done)
-      break;
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done)
+        break;
 
-    onChunk(value);
-    received += value.byteLength;
+      onChunk(value);
+      received += value.byteLength;
 
-    if (total > 0) {
-      onProgress(Math.min(received / total, 1));
+      if (total > 0)
+        onProgress(Math.min(received / total, 1));
     }
+  }
+  finally {
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
 
   if (total > 0 && received != total)

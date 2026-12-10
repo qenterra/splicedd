@@ -5,6 +5,7 @@ import { PackSearch } from "../packSearch";
 import ResultPagination from "./ResultPagination";
 import StatusMessage from "./StatusMessage";
 import TagPills from "./TagPills";
+import PackDownloadButton from "./PackDownloadButton";
 
 /**
  * Provides a view of the packs found by the given search, alongside genres to filter them by.
@@ -36,14 +37,14 @@ export default function PackList({ search, onPackOpen }: {
 
     { error != null
       ? <>
-          <StatusMessage icon="img/blob-think.png" details={error}>Something went wrong while searching.</StatusMessage>
+          <StatusMessage details={error}>Something went wrong while searching.</StatusMessage>
           { search.page > 1 && pagination }
         </>
       : results == null
-      ? <StatusMessage icon="img/blob-think.png">Looking for packs...</StatusMessage>
+      ? <StatusMessage>Looking for packs...</StatusMessage>
       : results.packs.length == 0
       ? <>
-          <StatusMessage icon="img/blob-think.png">Couldn't find any packs. Try changing your query and genres.</StatusMessage>
+          <StatusMessage>Couldn't find any packs. Try changing your query and genres.</StatusMessage>
           { pagination }
         </>
       : <div ref={container}
@@ -68,12 +69,12 @@ function PackCard({ pack, onOpen }: {
   const cover = pack.files.find(x => x.asset_file_type_slug == "cover_image")?.url ?? "img/missing-cover.png";
 
   return (
+    <div className="min-w-0 flex flex-col rounded-2xl hover:bg-surface-secondary">
     <button
       type="button"
       onClick={onOpen}
       title={pack.name}
-      className="flex flex-col gap-2 p-2 min-w-0 rounded-2xl text-left select-none
-                 cursor-pointer transition-colors hover:bg-surface-secondary"
+      className="flex flex-col gap-2 p-2 min-w-0 rounded-2xl text-left select-none cursor-pointer transition-colors"
     >
       <img
         src={cover} alt="" loading="lazy" draggable={false}
@@ -86,5 +87,7 @@ function PackCard({ pack, onOpen }: {
         { pack.main_genre && <span className="truncate text-xs text-muted">{pack.main_genre}</span> }
       </span>
     </button>
+    <div className="p-2 pt-0"><PackDownloadButton pack={pack} compact /></div>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle, Butt
 import { InputGroup, InputGroupInput, InputGroupPrefix, InputGroupSuffix, Modal, Popover, PopoverContent, PopoverDialog, Select, SelectIndicator, SelectPopover, SelectTrigger, SelectValue } from "@heroui/react";
 import { ArrowUpDown, ChevronDown, Disc3, Guitar, Layers, Metronome, MoveRight, Music2, Repeat, Search, Wrench, X } from "lucide-react";
 import { cfg } from "../config";
+import { initializeDownloadQueue } from "../downloadQueue";
 import { SpliceSamplePack } from "../splice/api";
 import { SpliceSampleType, SpliceSortBy, SpliceTag } from "../splice/entities";
 
@@ -15,6 +16,8 @@ import KeyScaleSelection from "./components/KeyScaleSelection";
 import BpmSelection from "./components/BpmSelection";
 import ModeToggle, { BrowsingMode } from "./components/ModeToggle";
 import PackList from "./components/PackList";
+import PackDownloadButton from "./components/PackDownloadButton";
+import DownloadsPage from "./components/DownloadsPage";
 import ResultPagination from "./components/ResultPagination";
 import StatusMessage from "./components/StatusMessage";
 import TagPills from "./components/TagPills";
@@ -46,6 +49,8 @@ function App() {
   const [packOrigin, setPackOrigin] = useState<BrowsingMode>("samples");
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+
+  useEffect(() => { void initializeDownloadQueue(); }, []);
 
   // Drags silently fail when the sample folder doesn't exist (e.g. it was deleted,
   // or lives on a drive that's been unplugged), so warn about it up front.
@@ -214,7 +219,7 @@ function App() {
       <div className="flex gap-2">
         <ModeToggle mode={mode} onChange={changeMode} />
 
-        <InputGroup className="flex-1">
+        {mode != "downloads" && <InputGroup className="flex-1">
           <InputGroupPrefix>
             <Search className="size-5" />
           </InputGroupPrefix>
@@ -226,9 +231,15 @@ function App() {
             onKeyDown={handleSearchKeyDown}
             onChange={handleSearchInput}
           />
-          { /* With no query or filters, a search only fetches the filter options
-               in the background (results aren't shown), so don't show a spinner */ }
-          { (mode == "packs" ? packSearch.loading : search.loading && resultsVisible) &&
+          {(mode == "packs" ? packSearch.query : search.query) != "" &&
+            <InputGroupSuffix>
+              <button type="button" aria-label="Clear search" title="Clear search"
+                onClick={() => mode == "packs" ? packSearch.clearQuery() : search.clearQuery()}
+                className="p-1 rounded-full cursor-pointer text-muted hover:text-foreground hover:bg-surface-tertiary">
+                <X className="size-4" />
+              </button>
+            </InputGroupSuffix>}
+          { (mode == "packs" ? packSearch.loading : search.loading) &&
             <InputGroupSuffix>
               <ProgressCircle aria-label="Loading results..." isIndeterminate className="size-5">
                 <ProgressCircleTrack>
@@ -238,9 +249,9 @@ function App() {
               </ProgressCircle>
             </InputGroupSuffix>
           }
-        </InputGroup>
+        </InputGroup>}
 
-        <Select
+        {mode != "downloads" && <Select
           aria-label="Sort by"
           value={mode == "packs" ? packSearch.sortBy : sortBy}
           onChange={v => mode == "packs" ? packSearch.setSortBy(v as SpliceSortBy) : search.refine({ sortBy: v as SpliceSortBy })}
@@ -259,7 +270,9 @@ function App() {
               <ListBoxItem id="random" textValue="Random">Random<ListBoxItemIndicator /></ListBoxItem>
             </ListBox>
           </SelectPopover>
-        </Select>
+        </Select>}
+
+        {mode == "downloads" && <div className="flex-1" />}
 
         <Button isIconOnly variant="outline" className={FIELD_BUTTON_CLASSES} aria-label="Settings" onClick={settings.open}>
           <Wrench className="size-4" />
@@ -417,6 +430,8 @@ function App() {
               <span className="truncate font-medium">{packFilter.name}</span>
             </div>
 
+            <PackDownloadButton pack={packFilter} />
+
             <button
               type="button"
               aria-label={packOrigin == "packs" ? "Go back to packs" : `Stop filtering by ${packFilter.name}`}
@@ -436,7 +451,7 @@ function App() {
           <AlertContent>
             <AlertTitle>Sample folder not found</AlertTitle>
             <AlertDescription>
-              Drag-and-drop won't work until you choose an existing folder in the settings.
+              Downloads and drag-and-drop need an existing folder. Choose one in Settings.
             </AlertDescription>
           </AlertContent>
           <Button size="sm" variant="secondary" onClick={settings.open}>Open settings</Button>
@@ -447,15 +462,14 @@ function App() {
         {
           search.error != null
           ? <>
-              <StatusMessage icon="img/blob-think.png" details={search.error}>Something went wrong while searching.</StatusMessage>
+              <StatusMessage details={search.error}>Something went wrong while searching.</StatusMessage>
               { search.params.page > 1 && pagination }
             </>
-          : resultsVisible
-          ? search.results == null
-          ? <StatusMessage icon="img/blob-think.png">Looking for samples...</StatusMessage>
+          : search.results == null
+          ? <StatusMessage>Looking for samples...</StatusMessage>
           : search.results.length == 0
           ? <>
-              <StatusMessage icon="img/blob-think.png">Couldn't find anything. Try changing your query and filters.</StatusMessage>
+              <StatusMessage>Couldn't find anything. Try changing your query and filters.</StatusMessage>
               { search.params.page > 1 && pagination }
             </>
           : <div ref={resultContainer}
@@ -471,13 +485,14 @@ function App() {
 
                 { pagination }
               </div>
-            : <StatusMessage icon="img/blob-salute.png">Waiting for your command!</StatusMessage>
         }
       </div>
 
       <div className={mode == "packs" ? "contents" : "hidden"}>
         <PackList search={packSearch} onPackOpen={openPack} />
       </div>
+
+      {mode == "downloads" && <DownloadsPage />}
     </main>
   );
 }

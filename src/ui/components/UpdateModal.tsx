@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Modal, ModalBackdrop, ModalBody, ModalCloseTrigger, ModalContainer, ModalDialog, ModalFooter, ModalHeader, ModalHeading, ModalIcon } from "@heroui/react";
 import { ArrowDownToLine } from "lucide-react";
-import { listen } from "@tauri-apps/api/event";
 
-import { ReleaseNotes, UpdateInfo, disableUpdateChecks, installUpdate, opensReleasePage, skipUpdate } from "../../updater";
+import { ReleaseNotes, UpdateInfo, disableUpdateChecks, openUpdateRelease, skipUpdate } from "../../updater";
 import { createLogger } from "../../log";
 import Markdown from "./Markdown";
 
@@ -11,54 +10,24 @@ const log = createLogger("updater");
 
 /**
  * A dialog shown on startup when a newer release of Splicedd is available.
- * Lets the user update in place, skip the offered version, dismiss the
- * dialog until the next launch, or turn off update checks altogether.
+ * Lets the user open the release page, skip the offered version, dismiss the
+ * dialog until the next launch, or turn off release checks altogether.
  */
 export default function UpdateModal({ update, onDismiss }: {
   update: UpdateInfo,
   onDismiss: () => void
 }) {
-  const [downloading, setDownloading] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const unlisten = listen<{ downloaded: number, total: number | null }>(
-      "update-download-progress",
-      ev => setProgress(ev.payload.total ? ev.payload.downloaded / ev.payload.total : null)
-    );
-
-    return () => { unlisten.then(x => x()); };
-  }, []);
 
   async function handleUpdate() {
     setError(null);
-
-    // On platforms without in-app install, updating just opens the release page
-    // in the browser -- there's no download, so skip the "Downloading..." state
-    // and dismiss the dialog once the page is open.
-    if (opensReleasePage(update)) {
-      try {
-        await installUpdate(update);
-        onDismiss();
-      }
-      catch (err) {
-        log.error("update failed", { err });
-        setError(err instanceof Error ? err.message : String(err));
-      }
-      return;
-    }
-
-    setDownloading(true);
     try {
-      // If this succeeds, the installer is running and the app is about to exit.
-      await installUpdate(update);
+      await openUpdateRelease(update);
+      onDismiss();
     }
     catch (err) {
-      log.error("update failed", { err });
+      log.error("failed to open release page", { err });
       setError(err instanceof Error ? err.message : String(err));
-      setDownloading(false);
-      setProgress(null);
     }
   }
 
@@ -73,11 +42,11 @@ export default function UpdateModal({ update, onDismiss }: {
   }
 
   return (
-    <Modal isOpen onOpenChange={open => { if (!open && !downloading) onDismiss(); }}>
+    <Modal isOpen onOpenChange={open => { if (!open) onDismiss(); }}>
       <ModalBackdrop>
         <ModalContainer size="lg">
           <ModalDialog className="max-h-full min-h-0 max-w-2xl">
-            { !downloading && <ModalCloseTrigger /> }
+            <ModalCloseTrigger />
 
             <ModalHeader className="flex-row items-center gap-3">
               <ModalIcon className="bg-default text-foreground">
@@ -100,34 +69,27 @@ export default function UpdateModal({ update, onDismiss }: {
 
               { error != null &&
                 <p className="text-sm text-danger">
-                  Something went wrong while updating: {error}
+                  Couldn't open the release page: {error}
                 </p>
               }
             </ModalBody>
 
             <ModalFooter className="flex-col items-stretch gap-4">
               <div className="flex gap-2 justify-center">
-                <Button variant="outline" isDisabled={downloading} onClick={handleSkip}>
+                <Button variant="outline" onClick={handleSkip}>
                   Skip this version
                 </Button>
-                <Button variant="outline" isDisabled={downloading} onClick={onDismiss}>
+                <Button variant="outline" onClick={onDismiss}>
                   Later
                 </Button>
-                <Button variant="primary" isDisabled={downloading} onClick={handleUpdate}>
-                  { opensReleasePage(update)
-                    ? "Open release page"
-                    : downloading
-                      ? progress != null
-                        ? `Downloading... ${Math.round(progress * 100)}%`
-                        : "Downloading..."
-                      : "Update now" }
+                <Button variant="primary" onClick={handleUpdate}>
+                  Open release page
                 </Button>
               </div>
 
               <button
                 type="button"
                 onClick={handleDisable}
-                disabled={downloading}
                 className="text-xs text-muted text-center underline underline-offset-2
                            cursor-pointer hover:text-foreground transition-colors"
               >

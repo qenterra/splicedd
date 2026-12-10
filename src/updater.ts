@@ -36,19 +36,11 @@ export interface UpdateInfo {
   /** The GitHub page of the release, for manual downloads. */
   releaseUrl: string;
 
-  /** The download URL of the installer for this platform, or `null` if none was found. */
-  installerUrl: string | null;
-
   /**
    * The release notes for every version between the one we're running and the
    * update, newest first, so the user can see everything they've missed.
    */
   changelog: ReleaseNotes[];
-}
-
-interface GithubReleaseAsset {
-  name: string;
-  browser_download_url: string;
 }
 
 interface GithubRelease {
@@ -57,7 +49,6 @@ interface GithubRelease {
   draft: boolean;
   prerelease: boolean;
   body: string | null;
-  assets: GithubReleaseAsset[];
 }
 
 function parseVersion(version: string) {
@@ -80,27 +71,6 @@ function compareVersions(a: string, b: string) {
 
 function isNewer(candidate: string, current: string) {
   return compareVersions(candidate, current) > 0;
-}
-
-/**
- * Picks the release asset that is an installer for the current platform,
- * most preferred format first. Returns `null` if the release has none.
- */
-function pickInstaller(assets: GithubReleaseAsset[]) {
-  const ua = navigator.userAgent;
-
-  const preferences: ((name: string) => boolean)[] =
-    ua.includes("Windows") ? [x => x.endsWith("-setup.exe"), x => x.endsWith(".msi")]
-    : ua.includes("Mac") ? [x => x.endsWith(".dmg")]
-    : [x => x.endsWith(".AppImage"), x => x.endsWith(".deb")];
-
-  for (const matches of preferences) {
-    const asset = assets.find(x => matches(x.name));
-    if (asset != null)
-      return asset.browser_download_url;
-  }
-
-  return null;
 }
 
 /**
@@ -150,44 +120,14 @@ export async function checkForUpdates(): Promise<UpdateInfo | null> {
     tag: latest.tag_name,
     currentVersion,
     releaseUrl: latest.html_url,
-    installerUrl: pickInstaller(latest.assets),
     changelog
   };
 }
 
-function isWindows() {
-  return navigator.userAgent.includes("Windows");
-}
-
-/**
- * Whether "updating" will open the release page in the browser rather than
- * install in-app. Only Windows can install in place -- its NSIS/MSI installers
- * actually run an install when launched. On macOS the downloaded `.dmg` would
- * merely mount in Finder, and on Linux a freshly downloaded `.AppImage`/`.deb`
- * can't be launched into an install -- so on those platforms (and whenever the
- * release has no installer asset for this platform) we send the user to the
- * release page to download and install manually.
- */
-export function opensReleasePage(update: UpdateInfo) {
-  return update.installerUrl == null || !isWindows();
-}
-
-/**
- * Installs the given update. On Windows this downloads the installer and
- * launches it, terminating Splicedd so it can be replaced. On every other
- * platform (see `opensReleasePage`) it opens the release page in the browser.
- */
-// /src-tauri/src/updater.rs
-export async function installUpdate(update: UpdateInfo) {
-  const url = update.installerUrl;
-  log.info("installing update", { version: update.version, url, opensReleasePage: opensReleasePage(update) });
-
-  if (url == null || !isWindows()) {
-    await open(update.releaseUrl);
-    return;
-  }
-
-  await invoke("install_update", { url });
+/** Opens the fork's release page so the user can install the appropriate bundle manually. */
+export async function openUpdateRelease(update: UpdateInfo) {
+  log.info("opening release page", { version: update.version, url: update.releaseUrl });
+  await open(update.releaseUrl);
 }
 
 /**

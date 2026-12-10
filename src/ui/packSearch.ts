@@ -123,6 +123,7 @@ export function usePackSearch(active: boolean) {
 
   return {
     query, setQuery,
+    clearQuery: () => { setQuery(""); refine({ query: "" }); },
     sortBy: params.sortBy,
     genres: params.genres,
     page: params.page,

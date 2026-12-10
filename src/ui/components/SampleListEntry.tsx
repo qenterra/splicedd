@@ -5,8 +5,7 @@ import { fetch } from "@tauri-apps/plugin-http";
 import { useEffect, useRef, useState } from "react";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 
-import * as wav from "node-wav";
-import { checkDirExists, checkFileExists, IS_WINDOWS, restoreSample, WINDOWS_MAX_PATH, writeSampleFile } from "../../native";
+import { checkDirExists, checkFileExists, IS_WINDOWS, WINDOWS_MAX_PATH, writeSampleFile } from "../../native";
 import { basename, dirname, join } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 
@@ -17,22 +16,13 @@ import { PlaybackClaim, PlaybackController } from "../playback";
 import { Mp3Stream, shouldStream } from "../streaming";
 import { SpliceTag } from "../../splice/entities";
 import { SpliceSample, SpliceSamplePack } from "../../splice/api";
-import { describeMp3, getMp3SampleRate, MP3_START_DELAY, SpliceAudioDecoder } from "../../splice/decoder";
-import { createLogger, isVerbose, LogSpan, shortUrl } from "../../log";
+import { describeMp3, SpliceAudioDecoder } from "../../splice/decoder";
+import { createLogger, LogSpan, shortUrl } from "../../log";
+import { encodeSample } from "../../sampleExport";
 import SampleContextMenu, { ContextMenuPosition, isContextMenuPress } from "./SampleContextMenu";
 import Waveform from "./Waveform";
 
 const log = createLogger("sample");
-
-/**
- * Finds the index of the sample at which the first loud-enough sound of a channel begins,
- * relative to the peak of its first second. MP3 pre-ringing is quieter than that.
- */
-function findOnset(channel: Float32Array, sampleRate: number) {
-  const head = channel.subarray(0, sampleRate);
-  const peak = head.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
-  return { peak, onset: head.findIndex(x => Math.abs(x) >= peak * 0.1) };
-}
 
 /** How far the mouse has to be moved for a click to be considered an attempt to drag, in pixels. */
 const DRAG_THRESHOLD = 4;
@@ -698,7 +688,7 @@ export default function SampleListEntry(
 
       setSavePending(true);
       await ensureAudioDecoded(span);
-      await writeSampleFile(dir, fileName, await encodeSample(span));
+      await writeSampleFile(dir, fileName, await encodeSample(decodedSample.current!, sample, cfg().processing, span));
       span.step("wrote file");
       span.end();
 
@@ -715,98 +705,8 @@ export default function SampleListEntry(
 
   /** Converts the (already downloaded) sample to a WAV file in the sample folder. */
   async function exportSample(baseDir: string, samplePath: string, span: LogSpan) {
-    await writeSampleFile(baseDir, samplePath, await encodeSample(span));
+    await writeSampleFile(baseDir, samplePath, await encodeSample(decodedSample.current!, sample, cfg().processing, span));
     span.step("wrote file");
-  }
-
-  /** Converts the (already downloaded) sample to WAV, using the processing mode that the user has chosen. */
-  async function encodeSample(span: LogSpan): Promise<Uint8Array> {
-    const mode = cfg().processing;
-
-    if (mode == "accurate") {
-      try {
-        const restored = await restoreSample(
-          decodedSample.current!, sample.duration,
-          sample.asset_category_slug == "loop" ? sample.bpm : null
-        );
-
-        span.step("restored", { bytes: restored.byteLength });
-        return restored;
-      }
-      catch (err) {
-        span.log("warn", "couldn't restore the sample - decoding it as-is", { err });
-      }
-    }
-
-    return await decodeSample(span, mode != "classic");
-  }
-
-  /**
-   * Converts the (already downloaded) sample to WAV as-is.
-   * @param trim Whether to trim off the delay that MP3s start with.
-   */
-  async function decodeSample(span: LogSpan, trim: boolean) {
-    // decodeAudioData resamples to the context's rate, so decode at the MP3's
-    // own rate - this keeps the output unaltered and MP3_START_DELAY exact.
-    const sampleRate = getMp3SampleRate(decodedSample.current!) ?? 44100;
-    const actx = new OfflineAudioContext(1, 1, sampleRate);
-
-    // decodeAudioData detaches the buffer we give it, so pass a copy to
-    // keep the decoded sample usable for playback afterwards.
-    span.log("debug", "decoding", { sampleRate, mp3Bytes: decodedSample.current!.byteLength });
-    const samples = await actx.decodeAudioData(decodedSample.current!.buffer.slice(0));
-
-    const expectedLength = Math.round((sample.duration / 1000) * samples.sampleRate);
-    span.step("decoded MP3", {
-      length: samples.length,
-      expectedLength,
-      excess: samples.length - expectedLength,
-      channels: samples.numberOfChannels,
-      sampleRate: samples.sampleRate,
-      pcmBytes: samples.length * samples.numberOfChannels * 4
-    });
-
-    if (isVerbose()) {
-      span.log("debug", "onset before trimming", {
-        channels: Array.from(
-          { length: samples.numberOfChannels },
-          (_, i) => findOnset(samples.getChannelData(i), samples.sampleRate)
-        ),
-        mp3StartDelay: MP3_START_DELAY
-      });
-    }
-
-    const channels: Float32Array[] = [];
-
-    for (let i = 0; i < samples.numberOfChannels; i++) {
-      const chan = samples.getChannelData(i);
-
-      const start = trim ? MP3_START_DELAY : 0;
-      const end = trim
-        ? Math.round((sample.duration / 1000) * samples.sampleRate) + start
-        : chan.length;
-
-      // This is merely a view, so it's cheap even for really long samples.
-      channels.push(chan.subarray(start, end));
-
-      span.log("debug", "trimmed channel", {
-        channel: i, start, end, available: chan.length, resultLength: channels[i].length
-      });
-
-      if (end > chan.length) {
-        span.log("warn", "the decoded audio is shorter than expected", {
-          channel: i, missingSamples: end - chan.length
-        });
-      }
-    }
-
-    const encoded = wav.encode(channels as unknown as ArrayBuffer[], {
-      bitDepth: 16,
-      sampleRate: samples.sampleRate
-    });
-    span.step("encoded WAV", { bytes: encoded.byteLength, channels: channels.length });
-
-    return encoded;
   }
 
   return (<>

@@ -1,8 +1,8 @@
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { AudioLines, Package } from "lucide-react";
+import { AudioLines, Download, Package } from "lucide-react";
 
 /** What the user is currently looking for. */
-export type BrowsingMode = "samples" | "packs";
+export type BrowsingMode = "samples" | "packs" | "downloads";
 
 /** Makes the buttons match the other fields. The group clips them to the shape of one. */
 const MODE_BUTTON_CLASSES = [
@@ -35,6 +35,10 @@ export default function ModeToggle({ mode, onChange }: {
       <ToggleButton id="packs" className={MODE_BUTTON_CLASSES}>
         <Package className="size-4" />
         Packs
+      </ToggleButton>
+      <ToggleButton id="downloads" className={MODE_BUTTON_CLASSES}>
+        <Download className="size-4" />
+        Downloads
       </ToggleButton>
     </ToggleButtonGroup>
   );

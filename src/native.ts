@@ -90,6 +90,11 @@ export async function checkFileExists(baseDir: string, relativePath: string) {
   return await invoke<boolean>("file_exists", { baseDir, relativePath }, { relativePath });
 }
 
+/** Checks a completed pack's file list in one native call. */
+export async function checkDownloadFiles(baseDir: string, paths: string[]) {
+  return await invoke<boolean>("verify_download_files", { baseDir, paths }, { count: paths.length });
+}
+
 /**
  * Checks if `path` points to an existing directory. Always `true` outside of Tauri.
  */

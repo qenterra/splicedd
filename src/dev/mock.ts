@@ -78,6 +78,7 @@ function mockSample(
       items: [{
         uuid: pack.uuid,
         name: pack.name,
+        provider: { name: "Mock Audio" },
         permalink_base_url: pack.permalink_base_url,
         files: [{ path: "", asset_file_type_slug: "cover_image", url: "img/missing-cover.png" }]
       }]

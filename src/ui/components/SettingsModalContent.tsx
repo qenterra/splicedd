@@ -101,7 +101,7 @@ export default function SettingsModalContent({ onClose }: { onClose: () => void 
         <div className="divide-y divide-separator">
           <SettingRow
             title="Sample folder"
-            description="Downloaded samples are saved here. Drags into your DAW read from this folder."
+            description="Individual samples and packs are saved here. Drags into your DAW read from this folder."
           >
             <div className="flex gap-2 mt-3">
               <InputGroup className="flex-1">
@@ -211,13 +211,12 @@ export default function SettingsModalContent({ onClose }: { onClose: () => void 
         }
 
         <p className="text-xs text-muted text-center">
-          Made with
-          <img src="img/blob-heart.png" alt="love" className="w-3.5 inline mx-1 align-text-bottom" />
-          by <Link className="text-xs" href="https://ascpixi.github.io" target="_blank">@ascpixi</Link>
+          Made with love by <Link className="text-xs" href="https://ascpixi.github.io" target="_blank">ascpixi</Link>
+          {" · Fork by "}<Link className="text-xs" href="https://github.com/qenterra" target="_blank">QenTerra</Link>
           {" · "}
-          <Link className="text-xs" href="https://github.com/ascpixi/splicedd" target="_blank">GitHub</Link>
+          <Link className="text-xs" href="https://github.com/qenterra/splicedd" target="_blank">GitHub</Link>
           {" · "}
-          <Link className="text-xs" href="https://github.com/ascpixi/splicedd/issues/new" target="_blank">Report an issue</Link>
+          <Link className="text-xs" href="https://github.com/qenterra/splicedd/issues/new" target="_blank">Report an issue</Link>
           {" · "}
           v{__APP_VERSION__}
         </p>

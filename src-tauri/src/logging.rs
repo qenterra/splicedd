@@ -311,7 +311,7 @@ fn read_tail(path: PathBuf, max_size: u64) -> std::io::Result<String> {
 pub async fn open_log_dir(app: AppHandle) -> Result<(), String> {
     let path = log_dir(&app)?;
 
-    #[allow(deprecated)] // see `updater::install_update`
+    #[allow(deprecated)] // The shell plugin still opens the log folder in the file manager.
     app.shell().open(path.to_string_lossy(), None).map_err(|e| {
         log::error!("failed to open the log directory {path:?}: {e}");
         format!("Failed to open {}: {e}", path.display())

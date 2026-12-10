@@ -134,6 +134,24 @@ pub async fn file_exists(base_dir: String, relative_path: String) -> Result<bool
 }
 
 #[tauri::command]
+pub async fn verify_download_files(base_dir: String, paths: Vec<String>) -> Result<bool, String> {
+    use std::path::Component;
+
+    if paths.is_empty() {
+        return Ok(false);
+    }
+
+    let base = PathBuf::from(base_dir);
+    Ok(paths.iter().all(|relative| {
+        let path = Path::new(relative);
+        if !path.components().all(|component| matches!(component, Component::Normal(_))) {
+            return false;
+        }
+        fs::metadata(base.join(path)).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    }))
+}
+
+#[tauri::command]
 pub async fn dir_exists(path: String) -> Result<bool, String> {
     let exists = !path.trim().is_empty() && PathBuf::from(&path).is_dir();
     log::trace!("dir_exists: {path:?} -> {exists}");
