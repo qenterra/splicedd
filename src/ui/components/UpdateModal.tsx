@@ -1,3 +1,4 @@
+import { isRussian, t } from "../../i18n";
 import { useState } from "react";
 import { Button, Modal, ModalBackdrop, ModalBody, ModalCloseTrigger, ModalContainer, ModalDialog, ModalFooter, ModalHeader, ModalHeading, ModalIcon } from "@heroui/react";
 import { ArrowDownToLine } from "lucide-react";
@@ -46,7 +47,7 @@ export default function UpdateModal({ update, onDismiss }: {
       <ModalBackdrop>
         <ModalContainer size="lg">
           <ModalDialog className="max-h-full min-h-0 max-w-2xl">
-            <ModalCloseTrigger />
+            <ModalCloseTrigger aria-label={t("Close")} />
 
             <ModalHeader className="flex-row items-center gap-3">
               <ModalIcon className="bg-default text-foreground">
@@ -54,10 +55,9 @@ export default function UpdateModal({ update, onDismiss }: {
               </ModalIcon>
               <div className="flex flex-col min-w-0">
                 <ModalHeading className="text-base font-semibold tracking-tight">
-                  Update available
-                </ModalHeading>
+                  {t("Update available")}</ModalHeading>
                 <p className="text-sm text-muted">
-                  Splicedd {update.version} is out. You're on {update.currentVersion}.
+                  {isRussian() ? `Вышла Splicedd ${update.version}. У вас версия ${update.currentVersion}.` : `Splicedd ${update.version} is out. You're on ${update.currentVersion}.`}
                 </p>
               </div>
             </ModalHeader>
@@ -69,7 +69,7 @@ export default function UpdateModal({ update, onDismiss }: {
 
               { error != null &&
                 <p className="text-sm text-danger">
-                  Couldn't open the release page: {error}
+                  {t("Couldn't open the release page:")} {t("Please try again.")}
                 </p>
               }
             </ModalBody>
@@ -77,14 +77,11 @@ export default function UpdateModal({ update, onDismiss }: {
             <ModalFooter className="flex-col items-stretch gap-4">
               <div className="flex gap-2 justify-center">
                 <Button variant="outline" onClick={handleSkip}>
-                  Skip this version
-                </Button>
+                  {t("Skip this version")}</Button>
                 <Button variant="outline" onClick={onDismiss}>
-                  Later
-                </Button>
+                  {t("Later")}</Button>
                 <Button variant="primary" onClick={handleUpdate}>
-                  Open release page
-                </Button>
+                  {t("Open release page")}</Button>
               </div>
 
               <button
@@ -93,8 +90,7 @@ export default function UpdateModal({ update, onDismiss }: {
                 className="text-xs text-muted text-center underline underline-offset-2
                            cursor-pointer hover:text-foreground transition-colors"
               >
-                Don't ask about updates again
-              </button>
+                {t("Don't ask about updates again")}</button>
             </ModalFooter>
           </ModalDialog>
         </ModalContainer>
@@ -116,13 +112,13 @@ function Changelog({ releases }: { releases: ReleaseNotes[] }) {
         <section key={release.tag} className="flex flex-col gap-1.5">
           { releases.length > 1 &&
             <h3 className="text-lg font-semibold tracking-tight text-foreground">
-              Version {release.version}
+              {t("Version")} {release.version}
             </h3>
           }
 
           { release.notes.length > 0
             ? <Markdown>{release.notes}</Markdown>
-            : <p className="text-muted italic">No release notes were provided.</p>
+            : <p className="text-muted italic">{t("No release notes were provided.")}</p>
           }
 
           { i < releases.length - 1 &&

@@ -1,7 +1,8 @@
+import { friendlyDownloadError, t } from "../../i18n";
 import { Button } from "@heroui/react";
-import { Check, ChevronDown, ChevronUp, CircleAlert, Clock3, Download, Pause, Play, RotateCw, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Clock3, Download, Pause, Play, RotateCw, Trash2, X } from "lucide-react";
 
-import { DownloadJob, cancelDownload, moveQueued, pauseDownload, removeFailedDownload, removeManualMark,
+import { DownloadJob, cancelDownload, clearDownloadHistory, moveQueued, pauseDownload, removeHistoryDownload,
   removeQueued, resumeDownload, retryDownload, setQueuePaused, useDownloadQueue, useQueuePaused } from "../../downloadQueue";
 import { packFolderName } from "../../packBatch";
 
@@ -9,9 +10,10 @@ const SELECTION = { all: "Entire pack", loop: "Loops", oneshot: "One-shots" };
 
 function DownloadRow({ job, first = false, last = false }: { job: DownloadJob, first?: boolean, last?: boolean }) {
   const progress = job.progress;
+  const name = job.sample?.name.split(/[\\/]/).pop() ?? packFolderName(job.pack);
   const details = progress
-    ? `${progress.processed}/${progress.total} processed · ${progress.saved} saved · ${progress.skipped} already present · ${progress.failed} failed`
-    : job.status == "queued" ? "Waiting in queue" : job.status == "downloading" ? "Loading pack…" : "";
+    ? `${progress.processed}/${progress.total} ${t("processed")} · ${progress.saved} ${t("saved")} · ${progress.skipped} ${t("already present")} · ${progress.failed} ${t("failed")}`
+    : job.status == "queued" ? t("Waiting in queue") : job.status == "downloading" ? t("Loading pack…") : "";
   const icon = job.status == "downloaded" ? <Check className="size-5 text-success" />
     : job.status == "failed" || job.status == "incomplete" ? <CircleAlert className="size-5 text-danger" />
     : job.status == "queued" ? <Clock3 className="size-5 text-muted" />
@@ -21,51 +23,50 @@ function DownloadRow({ job, first = false, last = false }: { job: DownloadJob, f
     <div className="shrink-0">{icon}</div>
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-2">
-        <span className="truncate font-medium" title={packFolderName(job.pack)}>{packFolderName(job.pack)}</span>
-        <span className="shrink-0 text-xs text-muted">{SELECTION[job.selection]}</span>
+        <span className="truncate font-medium" title={name}>{name}</span>
+        <span className="shrink-0 text-xs text-muted">{t(job.sample ? "Sound" : SELECTION[job.selection])} · {(job.format ?? "wav").toUpperCase()}</span>
       </div>
-      <p className="text-sm text-muted">{job.manual ? "Marked as downloaded" : job.status == "downloaded" ? "Downloaded" :
+      <p className="text-sm text-muted">{t(job.status == "downloaded" ? "Downloaded" :
         job.status == "incomplete" ? "Incomplete" : job.status == "failed" ? "Failed" :
-        job.status == "paused" ? "Paused" : job.status == "cancelled" ? "Cancelled" : details}</p>
+        job.status == "paused" ? "Paused" : job.status == "cancelled" ? "Cancelled" : details)}</p>
       {job.status == "downloading" && progress && progress.total > 0 &&
         <div className="mt-2 h-1.5 rounded-full bg-surface-tertiary overflow-hidden" role="progressbar"
-          aria-label={`Downloading ${job.pack.name}`} aria-valuenow={progress.processed} aria-valuemax={progress.total} aria-valuemin={0}>
+          aria-label={`${t("Downloading")}: ${name}`} aria-valuenow={progress.processed} aria-valuemax={progress.total} aria-valuemin={0}>
           <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.min(100, 100 * progress.processed / progress.total)}%` }} />
         </div>}
       {progress && job.status != "downloading" && <p className="text-xs text-muted mt-1">{details}</p>}
-      {job.error && <p className="text-xs text-danger mt-1">{job.error}</p>}
+      {job.error && <p className="text-xs text-danger mt-1">{friendlyDownloadError(job.error)}</p>}
       <p className="text-xs text-muted truncate mt-1" title={job.destination}>{job.destination}</p>
     </div>
     {job.status == "queued" && <div className="flex items-center gap-1">
-      <Button isIconOnly size="sm" variant="ghost" isDisabled={first} aria-label={`Move ${job.pack.name} up`}
+      <Button isIconOnly size="sm" variant="ghost" isDisabled={first} aria-label={`${t("Move up")}: ${name}`}
         onClick={() => void moveQueued(job.id, -1)}><ChevronUp className="size-4" /></Button>
-      <Button isIconOnly size="sm" variant="ghost" isDisabled={last} aria-label={`Move ${job.pack.name} down`}
+      <Button isIconOnly size="sm" variant="ghost" isDisabled={last} aria-label={`${t("Move down")}: ${name}`}
         onClick={() => void moveQueued(job.id, 1)}><ChevronDown className="size-4" /></Button>
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Pause ${job.pack.name}`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Pause")}: ${name}`}
         onClick={() => void pauseDownload(job.id)}><Pause className="size-4" /></Button>
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove ${job.pack.name} from queue`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Remove from queue")}: ${name}`}
         onClick={() => void removeQueued(job.id)}><X className="size-4" /></Button>
     </div>}
     {job.status == "downloading" && <div className="flex items-center gap-1">
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Pause ${job.pack.name}`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Pause")}: ${name}`}
         onClick={() => void pauseDownload(job.id)}><Pause className="size-4" /></Button>
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Cancel ${job.pack.name}`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Cancel")}: ${name}`}
         onClick={() => void cancelDownload(job.id)}><X className="size-4" /></Button>
     </div>}
     {job.status == "paused" && <div className="flex items-center gap-1">
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Resume ${job.pack.name}`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Resume")}: ${name}`}
         onClick={() => void resumeDownload(job.id)}><Play className="size-4" /></Button>
-      <Button isIconOnly size="sm" variant="ghost" aria-label={`Cancel ${job.pack.name}`}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Cancel")}: ${name}`}
         onClick={() => void cancelDownload(job.id)}><X className="size-4" /></Button>
     </div>}
     {(job.status == "failed" || job.status == "incomplete" || job.status == "cancelled") &&
       <div className="flex gap-1 items-center">
-        <Button size="sm" variant="secondary" onClick={() => void retryDownload(job.id)}><RotateCw className="size-4" />Retry</Button>
-        <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove failed download ${job.pack.name} from history`}
-          onClick={() => void removeFailedDownload(job.id)}><X className="size-4" /></Button>
+        <Button size="sm" variant="secondary" onClick={() => void retryDownload(job.id)}><RotateCw className="size-4" />{t("Retry")}</Button>
       </div>}
-    {job.manual && <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove manual mark for ${job.pack.name}`}
-      onClick={() => void removeManualMark(job.id)}><X className="size-4" /></Button>}
+    {!['queued', 'downloading', 'paused'].includes(job.status) &&
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${t("Remove from history")}: ${name}`}
+        onClick={() => void removeHistoryDownload(job.id)}><Trash2 className="size-4" /></Button>}
   </div>;
 }
 
@@ -76,19 +77,23 @@ export default function DownloadsPage() {
   const queued = active.filter(job => job.status == "queued");
   const history = jobs.filter(job => !["downloading", "queued", "paused"].includes(job.status)).reverse();
 
-  return <div className="flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6 rounded-3xl">
+  return <div className="library-panel flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6">
     <div className="flex justify-between items-center gap-3">
-      <h1 className="text-lg font-semibold">Downloads</h1>
+      <h1 className="text-lg font-semibold">{t("Downloads")}</h1>
       {active.length > 0 && <Button size="sm" variant="secondary" onClick={() => void setQueuePaused(!paused)}>
         {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-        {paused ? "Resume queue" : "Pause after current"}
+        {t(paused ? "Resume queue" : "Pause after current")}
       </Button>}
     </div>
-    {jobs.length == 0 ? <p className="text-sm text-muted mt-4">Your downloads will appear here. Choose a pack to add it to the queue.</p> : <>
-      {active.length > 0 && <section className="mt-5"><h2 className="text-sm font-medium text-muted">Queue · {active.length}{paused ? " · Paused" : ""}</h2>
+    {jobs.length == 0 ? <p className="text-sm text-muted mt-4">{t("Your downloads will appear here. Choose a pack to add it to the queue.")}</p> : <>
+      {active.length > 0 && <section className="mt-5"><h2 className="text-sm font-medium text-muted">{t("Queue")} · {active.length}{paused ? ` · ${t("Paused")}` : ""}</h2>
         {active.map(job => <DownloadRow key={job.id} job={job}
           first={queued[0]?.id == job.id} last={queued[queued.length - 1]?.id == job.id} />)}</section>}
-      {history.length > 0 && <section className="mt-5"><h2 className="text-sm font-medium text-muted">History</h2>
+      {history.length > 0 && <section className="mt-5"><div className="flex items-center justify-between gap-3">
+        <div><h2 className="text-sm font-medium text-muted">{t("History")} · {history.length}</h2>
+          <p className="text-xs text-muted mt-1">{t("Removing history keeps downloaded files.")}</p></div>
+        <Button size="sm" variant="ghost" onClick={() => void clearDownloadHistory()}><Trash2 className="size-4" />{t("Clear history")}</Button>
+        </div>
         {history.map(job => <DownloadRow key={job.id} job={job} />)}</section>}
     </>}
   </div>;

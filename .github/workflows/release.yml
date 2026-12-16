@@ -1,9 +1,9 @@
 name: Release
 
-# Releases are cut by "milestone" commits on master. Push a commit whose
-# message starts with `milestone:` and matches the version in package.json,
-# e.g. `milestone: Splicedd v2.0.0`, and this workflow builds every platform,
-# attaches GitHub build-provenance attestations, and publishes the release.
+# Releases are cut by release commits on master. Push a commit whose
+# message starts with `chore(release):` and matches the version in package.json,
+# e.g. `chore(release): publish Splicedd 2.5.0`, and this workflow builds every platform,
+# attaches GitHub build-provenance attestations, and prepares a draft release.
 on:
   push:
     branches: [master]
@@ -32,9 +32,9 @@ jobs:
           MSG="$(git log -1 --pretty=%s)"
           echo "Head commit: $MSG"
 
-          # 1. Only milestone commits trigger a release.
-          if [[ "$MSG" != milestone:* ]]; then
-            echo "Not a milestone commit — skipping release."
+          # 1. Only release commits trigger a release; retain legacy milestone support.
+          if [[ "$MSG" != milestone:* && "$MSG" != 'chore(release):'* ]]; then
+            echo "Not a release commit — skipping release."
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -64,6 +64,8 @@ jobs:
   build:
     needs: gate
     if: needs.gate.outputs.release == 'true'
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +93,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget \
+          sudo apt-get install -y cmake clang libclang-dev libwebkit2gtk-4.1-dev build-essential curl wget \
             file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: yarn install --frozen-lockfile
       - run: yarn test
@@ -116,6 +118,7 @@ jobs:
       id-token: write # OIDC identity used to sign the attestation
       attestations: write # record the build-provenance attestation
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: staging
@@ -142,8 +145,34 @@ jobs:
           collect "staging/bundles-macos-arm64/**/*.dmg"        "Splicedd-$VERSION-macos-arm64.dmg"
           collect "staging/bundles-linux-x64/**/*.AppImage"     "Splicedd-$VERSION-linux-x86_64.AppImage"
           collect "staging/bundles-linux-x64/**/*.deb"          "Splicedd-$VERSION-linux-x86_64.deb"
+          (cd release && sha256sum ./* > SHA256SUMS.txt)
           echo "Assets to publish:"
           ls -la release
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          VERSION="${{ needs.gate.outputs.version }}"
+          printf 'This release adds concurrent downloads, favorites, and a refreshed interface.\n\n' > "$RUNNER_TEMP/release-notes.md"
+          awk -v version="$VERSION" '$0 ~ "^## \\[" version "\\]" { found=1; next } /^## \[/ && found { exit } found { sub(/^### /, "## "); print }' CHANGELOG.md >> "$RUNNER_TEMP/release-notes.md"
+          cat >> "$RUNNER_TEMP/release-notes.md" <<NOTES
+
+          ## Downloads
+
+          Installers are available below for Windows x64, macOS Apple silicon, and Linux x64. Checksums are in \`SHA256SUMS.txt\`. The macOS application is ad-hoc signed and not notarized. Installation is manual.
+
+          ## Known issues
+
+          Exports are derived from MP3 previews, including files saved in lossless formats. Live Splice downloads and DAW compatibility were not verified for this release.
+
+          ## Verification
+
+          Automated frontend and Rust tests passed locally on macOS Apple silicon. The release workflow builds all listed platforms; interactive verification on Windows and Linux has not been performed.
+
+          ## Full changelog
+
+          https://github.com/qenterra/splicedd/compare/v2.4.0...v$VERSION
+          NOTES
 
       # Cryptographic proof these files were built by this workflow in this repo.
       # Verify with: gh attestation verify <file> --repo qenterra/splicedd
@@ -152,13 +181,13 @@ jobs:
         with:
           subject-path: "release/*"
 
-      - name: Publish release
+      - name: Prepare draft release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.gate.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Splicedd ${{ needs.gate.outputs.tag }}
-          draft: false
-          generate_release_notes: true # pre-fills an editable PR list
+          draft: true
+          body_path: ${{ runner.temp }}/release-notes.md
           files: release/*
           fail_on_unmatched_files: true

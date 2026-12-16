@@ -1,11 +1,13 @@
+import { t } from "../../i18n";
 import { useRef } from "react";
 
-import { SplicePackSearchResult, SpliceSamplePack } from "../../splice/api";
+import { SpliceSamplePack } from "../../splice/api";
 import { PackSearch } from "../packSearch";
 import ResultPagination from "./ResultPagination";
 import StatusMessage from "./StatusMessage";
 import TagPills from "./TagPills";
 import PackDownloadButton from "./PackDownloadButton";
+import FavoriteButton from "./FavoriteButton";
 
 /**
  * Provides a view of the packs found by the given search, alongside genres to filter them by.
@@ -31,24 +33,24 @@ export default function PackList({ search, onPackOpen }: {
     { (knownGenres.length > 0 || search.genres.length > 0) &&
       <TagPills
         tags={knownGenres} selected={search.genres} onToggle={search.toggleGenre}
-        expandLabel="Show all genres" collapseLabel="Show fewer genres"
+        expandLabel={t("Show all genres")} collapseLabel={t("Show fewer genres")}
       />
     }
 
     { error != null
       ? <>
-          <StatusMessage details={error}>Something went wrong while searching.</StatusMessage>
+          <StatusMessage>{t("Something went wrong while searching.")}</StatusMessage>
           { search.page > 1 && pagination }
         </>
       : results == null
-      ? <StatusMessage>Looking for packs...</StatusMessage>
+      ? <StatusMessage>{t("Looking for packs...")}</StatusMessage>
       : results.packs.length == 0
       ? <>
-          <StatusMessage>Couldn't find any packs. Try changing your query and genres.</StatusMessage>
+          <StatusMessage>{t("Couldn't find any packs. Try changing your query and genres.")}</StatusMessage>
           { pagination }
         </>
       : <div ref={container}
-          className="flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6 rounded-3xl flex flex-col gap-6"
+          className="library-panel flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6 flex flex-col gap-6"
         >
           <div className={`flex-1 grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] content-start gap-x-2 gap-y-4
                           transition-opacity duration-150 ${loading ? "opacity-50 pointer-events-none" : ""}`}
@@ -62,19 +64,19 @@ export default function PackList({ search, onPackOpen }: {
   </>);
 }
 
-function PackCard({ pack, onOpen }: {
-  pack: SplicePackSearchResult,
+export function PackCard({ pack, onOpen }: {
+  pack: SpliceSamplePack,
   onOpen: () => void
 }) {
   const cover = pack.files.find(x => x.asset_file_type_slug == "cover_image")?.url ?? "img/missing-cover.png";
 
   return (
-    <div className="min-w-0 flex flex-col rounded-2xl hover:bg-surface-secondary">
+    <div className="library-row min-w-0 flex flex-col hover:bg-surface-secondary">
     <button
       type="button"
       onClick={onOpen}
       title={pack.name}
-      className="flex flex-col gap-2 p-2 min-w-0 rounded-2xl text-left select-none cursor-pointer transition-colors"
+      className="library-row flex flex-col gap-2 p-2 min-w-0 text-left select-none cursor-pointer transition-colors"
     >
       <img
         src={cover} alt="" loading="lazy" draggable={false}
@@ -87,7 +89,7 @@ function PackCard({ pack, onOpen }: {
         { pack.main_genre && <span className="truncate text-xs text-muted">{pack.main_genre}</span> }
       </span>
     </button>
-    <div className="p-2 pt-0"><PackDownloadButton pack={pack} compact /></div>
+    <div className="flex items-center gap-1 p-2 pt-0"><div className="flex-1 min-w-0"><PackDownloadButton pack={pack} compact /></div><FavoriteButton kind="pack" item={pack} /></div>
     </div>
   );
 }

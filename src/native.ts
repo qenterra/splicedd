@@ -1,5 +1,6 @@
 import { InvokeArgs, InvokeOptions, invoke as rawInvoke } from '@tauri-apps/api/core';
 import { createLogger, LogFields } from './log';
+import type { CompressionPreset } from './config';
 
 const log = createLogger("native");
 
@@ -42,7 +43,7 @@ export async function invoke<T>(command: string, args?: InvokeArgs, fields?: Log
 
 /**
  * Writes a file to the path retriveved by combining `baseDir` and `relativePath`.
- * The path is required to end with ".wav".
+ * The path must have a supported audio extension.
  */
 // /src-tauri/src/files.rs
 export async function writeSampleFile(baseDir: string, relativePath: string, data: Uint8Array) {
@@ -80,6 +81,13 @@ export async function restoreSample(mp3: Uint8Array, durationMs: number, loopBpm
   );
 
   return new Uint8Array(wav);
+}
+
+/** Compress decoded PCM without changing its samples. */
+export async function encodeLossless(wav: Uint8Array, format: "flac" | "wv", preset: CompressionPreset) {
+  const result = await invoke<ArrayBuffer>("encode_lossless", wav, { bytes: wav.byteLength, format },
+    { headers: { "audio-format": format, "compression-preset": preset } });
+  return new Uint8Array(result);
 }
 
 /**

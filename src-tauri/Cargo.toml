@@ -1,6 +1,6 @@
 [package]
 name = "splicedd"
-version = "2.4.0"
+version = "2.5.0"
 description = "A custom frontend for the Splice sample library"
 authors = ["ascpixi"]
 edition = "2021"
@@ -22,6 +22,9 @@ tauri-plugin-shell = "2"
 tauri-plugin-log = "2"
 log = { version = "0.4", features = ["kv"] }
 time = "0.3"
+hound = "3.5.1"
+rusty_flac = "0.5.2"
+wavpack = "0.4.0"
 
 # Restoring samples is unbearably slow without any optimizations.
 [profile.dev.package.splicedd]

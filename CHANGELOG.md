@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [2.5.0] - 2026-12-16
+
+### Added
+
+- Export individual samples and packs as WAV, FLAC, WavPack, or the original MP3 preview. FLAC and WavPack include lossless compression presets.
+- Queue individual sounds and download multiple packs and samples concurrently with a configurable global limit. Save packs and sounds to local Favorites.
+
+### Changed
+
+- Flatten pack sample paths into their loops and one-shot folders. Download history can be cleared or edited without deleting audio files.
+- Move Settings into the navigation, add Russian language and system/light/dark appearance choices, and align the interface with the Soft Graphite palette.
+- Remove developer controls and the log viewer from Settings; errors now show a short, actionable message.
+
 ## [2.4.0] - 2026-12-10
 
 ### Added
@@ -16,6 +29,7 @@
 
 - Replace the interface's character illustrations and update the Settings credits.
 
+[2.5.0]: https://github.com/qenterra/splicedd/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/qenterra/splicedd/releases/tag/v2.4.0
 
 ## [2.3.0] - 2026-12-09

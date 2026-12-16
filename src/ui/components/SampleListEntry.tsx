@@ -1,11 +1,12 @@
+import { friendlyDownloadError, isRussian, t } from "../../i18n";
 import { Chip, ProgressCircle, ProgressCircleFillCircle, ProgressCircleTrack, ProgressCircleTrackCircle, Tooltip, TooltipContent, TooltipTrigger, toast } from "@heroui/react";
-import { Clock, Metronome, Music2, Play, Square } from "lucide-react";
+import { Clock, Download, Metronome, Music2, Play, Square } from "lucide-react";
 
 import { fetch } from "@tauri-apps/plugin-http";
 import { useEffect, useRef, useState } from "react";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 
-import { checkDirExists, checkFileExists, IS_WINDOWS, WINDOWS_MAX_PATH, writeSampleFile } from "../../native";
+import { checkDirExists, checkFileExists, IN_TAURI, IS_WINDOWS, WINDOWS_MAX_PATH, writeSampleFile } from "../../native";
 import { basename, dirname, join } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 
@@ -21,6 +22,8 @@ import { createLogger, LogSpan, shortUrl } from "../../log";
 import { encodeSample } from "../../sampleExport";
 import SampleContextMenu, { ContextMenuPosition, isContextMenuPress } from "./SampleContextMenu";
 import Waveform from "./Waveform";
+import FavoriteButton from "./FavoriteButton";
+import { enqueueSample } from "../../downloadQueue";
 
 const log = createLogger("sample");
 
@@ -63,7 +66,7 @@ function trackMouse(startX: number, startY: number) {
 }
 
 const getChordTypeDisplay = (type: string | null) =>
-  type == null ? "" : type == "major" ? " Major" : " Minor";
+  type == null ? "" : ` ${t(type == "major" ? "Major" : "Minor")}`;
 
 export type TagClickHandler = (tag: SpliceTag) => void;
 export type PackClickHandler = (pack: SpliceSamplePack) => void;
@@ -310,7 +313,7 @@ export default function SampleListEntry(
 
       span.fail(err);
       claim.stop();
-      toast.danger("Couldn't play this sample", { description: "Please try again." });
+      toast.danger(t("Couldn't play this sample"), { description: t("Please try again.") });
     }
   }
 
@@ -366,7 +369,7 @@ export default function SampleListEntry(
 
         if (playbackClaim.current?.active) {
           playbackClaim.current.stop();
-          toast.danger("Couldn't play this sample", { description: "Please try again." });
+          toast.danger(t("Couldn't play this sample"), { description: t("Please try again.") });
         }
       }
     );
@@ -475,8 +478,8 @@ export default function SampleListEntry(
 
   const sanitizePath = (x: string) => x.replace(/[<>:"|?* ]/g, "_");
 
-  /** Like `sanitizePath`, but for files. We always save WAVs, regardless of what the sample originally was. */
-  const sanitizeFilePath = (x: string) => sanitizePath(/\.wav$/i.test(x) ? x : x + ".wav");
+  const sanitizeFilePath = (x: string, format = cfg().audioFormat) =>
+    sanitizePath(x.replace(/\.(wav|mp3|flac|wv)$/i, "") + `.${format}`);
 
   /** Incremented each time the user attempts to drag the sample. */
   const dragAttempt = useRef(0);
@@ -513,14 +516,14 @@ export default function SampleListEntry(
 
       // Don't bother the user if they've merely clicked, or if they're already trying again.
       if (started === false && mouse.moved() && attempt == dragAttempt.current) {
-        toast.success("Sample ready", { description: "It has finished downloading. Drag it again to use it." });
+        toast.success(t("Sample ready"), { description: t("It has finished downloading. Drag it again to use it.") });
       }
     }
     catch (err) {
       span.fail(err, { mouseHeldForMs: mouse.heldFor() });
 
       if (attempt == dragAttempt.current) {
-        toast.danger("Couldn't prepare this sample", { description: "Please try dragging it again." });
+        toast.danger(t("Couldn't prepare this sample"), { description: t("Please try dragging it again.") });
       }
     }
     finally {
@@ -565,10 +568,13 @@ export default function SampleListEntry(
    * @returns Whether the drag was started, or `null` if the sample can't be dragged at all.
    */
   async function prepareAndDrag(span: LogSpan, mouse: MouseTracker) {
+    const format = cfg().audioFormat;
+    const preset = format == "wv" ? cfg().wavpackCompression : cfg().flacCompression;
+    const processing = cfg().processing;
     if (!await checkDirExists(cfg().sampleDir)) {
       span.end("sample folder not found", { sampleDir: cfg().sampleDir }, "warn");
-      toast.danger("Sample folder not found", {
-        description: "Choose an existing sample folder in the settings to drag samples into your DAW."
+      toast.danger(t("Sample folder not found"), {
+        description: t("Choose an existing sample folder in the settings to drag samples into your DAW.")
       });
       return null;
     }
@@ -579,9 +585,9 @@ export default function SampleListEntry(
     const fileName = sample.name.split("/").pop()!;
     const packDir = pack == null ? "" : sanitizePath(pack.name) + "/";
     const candidates = [
-      packDir + sanitizeFilePath(sample.name),
-      packDir + sanitizeFilePath(fileName),
-      sanitizeFilePath(fileName)
+      packDir + sanitizeFilePath(sample.name, format),
+      packDir + sanitizeFilePath(fileName, format),
+      sanitizeFilePath(fileName, format)
     ];
 
     let samplePath: string | null = null;
@@ -596,8 +602,8 @@ export default function SampleListEntry(
 
     if (samplePath == null) {
       span.end("path too long", { fullPath, length: fullPath.length }, "warn");
-      toast.danger("Can't drag this sample", {
-        description: "The path to your sample folder is too long for Windows. Choose a shorter one in the settings."
+      toast.danger(t("Can't drag this sample"), {
+        description: t("The path to your sample folder is too long for Windows. Choose a shorter one in the settings.")
       });
       return null;
     }
@@ -613,7 +619,8 @@ export default function SampleListEntry(
     setDragPending(true);
     await ensureAudioDecoded(span);
 
-    pendingExport.current ??= exportSample(cfg().sampleDir, samplePath, span)
+    pendingExport.current ??= (async () => writeSampleFile(cfg().sampleDir, samplePath,
+      await encodeSample(decodedSample.current!, sample, processing, span, format, preset)))()
       .finally(() => pendingExport.current = null);
 
     await pendingExport.current;
@@ -647,6 +654,9 @@ export default function SampleListEntry(
 
   /** Lets the user choose where to save the sample, and saves it there. */
   async function handleDownload() {
+    const format = cfg().audioFormat;
+    const preset = format == "wv" ? cfg().wavpackCompression : cfg().flacCompression;
+    const processing = cfg().processing;
     const span = log.span("save", {
       sample: sample.name,
       uuid: sample.uuid,
@@ -656,9 +666,9 @@ export default function SampleListEntry(
 
     try {
       let path = await save({
-        title: "Download sample",
-        defaultPath: sanitizeFilePath(sample.name.split("/").pop()!),
-        filters: [{ name: "WAV audio", extensions: ["wav"] }]
+        title: t("Download sample"),
+        defaultPath: sanitizeFilePath(sample.name.split("/").pop()!, format),
+        filters: [{ name: `${format.toUpperCase()} audio`, extensions: [format] }]
       });
 
       if (path == null) {
@@ -669,9 +679,9 @@ export default function SampleListEntry(
       span.step("chose path", { path });
 
       // Not every platform's dialog adds the extension if the user leaves it out.
-      const hasExtension = path.toLowerCase().endsWith(".wav");
+      const hasExtension = path.toLowerCase().endsWith(`.${format}`);
       if (!hasExtension) {
-        path += ".wav";
+        path += `.${format}`;
       }
 
       const dir = await dirname(path);
@@ -680,33 +690,37 @@ export default function SampleListEntry(
       // The dialog couldn't have asked about overwriting a file with a different name.
       if (!hasExtension && await checkFileExists(dir, fileName)) {
         span.end("file already exists", { path }, "warn");
-        toast.danger("Couldn't download this sample", {
-          description: `${fileName} already exists in that folder. Please choose another name.`
+        toast.danger(t("Couldn't download this sample"), {
+          description: isRussian() ? `Файл ${fileName} уже существует. Выберите другое имя.` : `${fileName} already exists in that folder. Please choose another name.`
         });
         return;
       }
 
       setSavePending(true);
       await ensureAudioDecoded(span);
-      await writeSampleFile(dir, fileName, await encodeSample(decodedSample.current!, sample, cfg().processing, span));
+      await writeSampleFile(dir, fileName, await encodeSample(decodedSample.current!, sample, processing, span, format, preset));
       span.step("wrote file");
       span.end();
 
-      toast.success("Sample downloaded", { description: `Saved as ${fileName}.` });
+      toast.success(t("Sample downloaded"), { description: isRussian() ? `Сохранено: ${fileName}.` : `Saved as ${fileName}.` });
     }
     catch (err) {
       span.fail(err);
-      toast.danger("Couldn't download this sample", { description: "Please try again, or choose another folder." });
+      toast.danger(t("Couldn't download this sample"), { description: t("Please try again, or choose another folder.") });
     }
     finally {
       setSavePending(false);
     }
   }
 
-  /** Converts the (already downloaded) sample to a WAV file in the sample folder. */
-  async function exportSample(baseDir: string, samplePath: string, span: LogSpan) {
-    await writeSampleFile(baseDir, samplePath, await encodeSample(decodedSample.current!, sample, cfg().processing, span));
-    span.step("wrote file");
+  async function queueSample() {
+    try {
+      const added = await enqueueSample(sample);
+      if (added) toast.success(t("Added to downloads"), { description: sample.name.split("/").pop() });
+      else toast.info(t("Already in the queue"));
+    } catch (error) {
+      toast.danger(t("Couldn't add download"), { description: friendlyDownloadError(error instanceof Error ? error.message : String(error)) });
+    }
   }
 
   return (<>
@@ -720,7 +734,7 @@ export default function SampleListEntry(
       />}
 
     <div onMouseOver={startFetching} onMouseDown={preventAutoscroll} onContextMenu={handleContextMenu}
-      className={`group flex w-full px-3 py-2 gap-6 rounded-2xl transition-colors
+      className={`library-row group flex w-full px-3 py-2 gap-3 lg:gap-6 transition-colors
                     items-center hover:bg-surface-secondary cursor-grab select-none`}
     >
       { /* when loading, set the cursor for everything to a waiting icon */}
@@ -735,7 +749,7 @@ export default function SampleListEntry(
               <button
                 type="button"
                 onClick={() => onPackClick(pack)}
-                aria-label={`Show samples from ${pack.name}`}
+                aria-label={`${t("Show samples from")}: ${pack.name}`}
                 data-draggable="false"
                 className="cursor-pointer"
               >
@@ -751,7 +765,7 @@ export default function SampleListEntry(
               <div className="flex flex-col gap-2 p-3 max-w-40">
                 <img src={packCover} alt={pack.name} width={128} height={128} className="rounded-lg" />
                 <span className="text-sm font-medium">{pack.name}</span>
-                <span className="text-xs text-muted text-balance">Click to show samples from this pack</span>
+                <span className="text-xs text-muted text-balance">{t("Click to show samples from this pack")}</span>
               </div>
             </TooltipContent>
           </Tooltip>}
@@ -759,7 +773,7 @@ export default function SampleListEntry(
         <button
           type="button"
           onClick={handlePlayClick}
-          aria-label={playing ? "Stop playback" : playPending ? "Cancel playback" : "Play sample"}
+          aria-label={t(playing ? "Stop playback" : playPending ? "Cancel playback" : "Play sample")}
           data-draggable="false"
           className={`flex items-center justify-center w-8 h-8 rounded-full shrink-0
                       cursor-pointer transition-colors hover:bg-surface-tertiary
@@ -767,7 +781,7 @@ export default function SampleListEntry(
         >
           {fgLoading
             ? <ProgressCircle
-                aria-label="Loading sample..."
+                aria-label={t("Loading sample...")}
                 className="h-6"
                 isIndeterminate={downloadProgress == null}
                 value={downloadProgress ?? 0}
@@ -788,7 +802,7 @@ export default function SampleListEntry(
         <div className="flex items-baseline gap-2 min-w-0">
           <span className="truncate">{sample.name.split("/").pop()}</span>
           <span className="text-sm text-muted shrink-0">
-            {sample.asset_category_slug == "oneshot" ? "one-shot" : "loop"}
+            {t(sample.asset_category_slug == "oneshot" ? "one-shot" : "loop")}
           </span>
         </div>
 
@@ -809,14 +823,14 @@ export default function SampleListEntry(
           src={waveformUrl}
           progress={progress}
           onSeek={handleSeek}
-          className="w-40 h-10 shrink-0"
+          className="hidden xl:block w-40 h-10 shrink-0"
         />}
 
       { /* other metadata */}
-      <div className="grid grid-cols-3 gap-2 w-64 shrink-0 text-sm text-muted tabular-nums"
+      <div className="hidden md:grid grid-cols-3 gap-2 w-48 lg:w-64 shrink-0 text-sm text-muted tabular-nums"
         onMouseDown={handleDrag}
       >
-        <div className="flex items-center gap-1.5 whitespace-nowrap" title="Key">
+        <div className="flex items-center gap-1.5 whitespace-nowrap" title={t("Key")}>
           <Music2 className="size-4 shrink-0" />
           <span>
             {sample.key != null
@@ -825,15 +839,23 @@ export default function SampleListEntry(
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 whitespace-nowrap" title="Duration">
+        <div className="flex items-center gap-1.5 whitespace-nowrap" title={t("Duration")}>
           <Clock className="size-4 shrink-0" />
           <span>{`${(sample.duration / 1000).toFixed(2)}s`}</span>
         </div>
 
-        <div className="flex items-center gap-1.5 whitespace-nowrap" title="Tempo">
+        <div className="flex items-center gap-1.5 whitespace-nowrap" title={t("Tempo")}>
           <Metronome className="size-4 shrink-0" />
           <span>{sample.bpm != null ? `${sample.bpm} BPM` : "—"}</span>
         </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button type="button" data-draggable="false" disabled={!IN_TAURI} onClick={() => void queueSample()}
+          aria-label={`${t("Add to downloads")}: ${sample.name}`} title={t("Add to downloads")}
+          className="sample-action flex size-9 items-center justify-center rounded-full cursor-pointer text-muted hover:bg-surface-tertiary disabled:opacity-40">
+          <Download className="size-4" />
+        </button>
+        <FavoriteButton kind="sample" item={sample} />
       </div>
     </div>
   </>);

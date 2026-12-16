@@ -3,12 +3,15 @@ import { BaseDirectory, join } from "@tauri-apps/api/path";
 import { useSyncExternalStore } from "react";
 
 import { cfg } from "./config";
-import type { ProcessingMode } from "./config";
+import type { AudioFormat, CompressionPreset, ProcessingMode } from "./config";
 import { createLogger } from "./log";
 import { checkDirExists, checkDownloadFiles, IN_TAURI } from "./native";
 import { legacyPackFolderName, legacyPackSamplePath, processPackSamples } from "./packBatch";
 import type { PackDownloadProgress, PackDownloadSelection } from "./packBatch";
-import { downloadPack } from "./packDownload";
+import { downloadPack, downloadSingleSample } from "./packDownload";
+import { downloadLimit, downloadLimiter } from "./downloadConcurrency";
+import { packFolderName } from "./packBatch";
+import { downloadJobsConflict, removeHistory } from "./downloadPolicy";
 import { createSearchRequest } from "./splice/api";
 import type { SpliceSample, SpliceSamplePack } from "./splice/api";
 import { searchAssets } from "./splice/request";
@@ -18,9 +21,12 @@ export type DownloadStatus = "queued" | "downloading" | "paused" | "cancelled" |
 export interface DownloadJob {
   id: string;
   pack: SpliceSamplePack;
+  sample?: SpliceSample;
   selection: PackDownloadSelection;
   destination: string;
   processing: ProcessingMode;
+  format?: AudioFormat;
+  compression?: CompressionPreset;
   status: DownloadStatus;
   progress: PackDownloadProgress | null;
   files?: string[];
@@ -31,11 +37,11 @@ export interface DownloadJob {
 const FILE = "downloads.json";
 const log = createLogger("download-queue");
 let jobs: DownloadJob[] = [];
+let completedDownloads: DownloadJob[] = [];
 let ready = false;
 let loading: Promise<void> | null = null;
-let working = false;
 let queuePaused = false;
-let active: { id: string, controller: AbortController } | null = null;
+const active = new Map<string, { controller: AbortController, job: DownloadJob }>();
 const resumeWhenStopped = new Set<string>();
 let writes: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -52,7 +58,7 @@ function update(id: string, change: Partial<DownloadJob>) {
 
 function persist() {
   if (!IN_TAURI) return Promise.resolve();
-  const data = JSON.stringify({ jobs, paused: queuePaused }, null, 2);
+  const data = JSON.stringify({ jobs, completed: completedDownloads, paused: queuePaused }, null, 2);
   writes = writes.catch(() => {}).then(() => writeTextFile(FILE, data, { baseDir: BaseDirectory.AppConfig }));
   return writes.catch(err => log.error("couldn't save download history", { err }));
 }
@@ -71,10 +77,13 @@ export function initializeDownloadQueue() {
           publish(entries.filter((value): value is DownloadJob => {
             if (value == null || typeof value != "object") return false;
             const job = value as Partial<DownloadJob>;
-            return typeof job.id == "string" && typeof job.destination == "string" &&
+            return !job.manual && typeof job.id == "string" && typeof job.destination == "string" &&
               typeof job.pack?.uuid == "string" && ["all", "loop", "oneshot"].includes(job.selection ?? "") &&
               ["queued", "downloading", "paused", "cancelled", "downloaded", "incomplete", "failed"].includes(job.status ?? "");
           }).map(job => job.status == "downloading" ? { ...job, status: "queued", progress: null } : job));
+          const completed = !Array.isArray(saved) && Array.isArray((saved as { completed?: unknown }).completed)
+            ? (saved as { completed: DownloadJob[] }).completed : jobs.filter(job => job.status == "downloaded");
+          completedDownloads = completed.filter(job => !job.manual && job.status == "downloaded" && job.files?.length);
         }
       }
       catch (err) {
@@ -88,25 +97,46 @@ export function initializeDownloadQueue() {
   return loading;
 }
 
-async function drain() {
-  if (working || !ready || !IN_TAURI) return;
-  working = true;
+function jobKey(job: DownloadJob) {
+  return `${job.destination}\0${packFolderName(job.pack).toLowerCase()}\0${job.format ?? "wav"}`;
+}
+
+function jobsConflict(a: DownloadJob, b: DownloadJob) {
+  return downloadJobsConflict({ key: jobKey(a), sampleId: a.sample?.uuid }, { key: jobKey(b), sampleId: b.sample?.uuid });
+}
+
+function drain() {
+  if (!ready || !IN_TAURI || queuePaused) return;
+  while (active.size < downloadLimit()) {
+    const job = jobs.find(x => x.status == "queued" && ![...active.values()].some(entry => jobsConflict(entry.job, x)));
+    if (!job) break;
+    const controller = new AbortController();
+    active.set(job.id, { controller, job });
+    update(job.id, { status: "downloading", progress: null, error: undefined });
+    void runJob(job, controller);
+  }
+}
+
+async function runJob(job: DownloadJob, controller: AbortController) {
   try {
-    while (!queuePaused) {
-      const job = jobs.find(x => x.status == "queued");
-      if (!job) break;
-      const controller = new AbortController();
-      active = { id: job.id, controller };
-      update(job.id, { status: "downloading", progress: null, error: undefined });
       await persist();
       try {
-        const { progress, files } = await downloadPack(job.pack, job.destination, job.selection, job.processing,
-          current => {
-            if (jobs.find(x => x.id == job.id)?.status == "downloading") update(job.id, { progress: current });
-          }, controller.signal);
+        const report = (current: PackDownloadProgress) => {
+          if (jobs.find(x => x.id == job.id)?.status == "downloading") update(job.id, { progress: current });
+        };
+        const { progress, files } = job.sample
+          ? await downloadSingleSample(job.sample, job.pack, job.destination, job.processing, report, controller.signal,
+              job.format ?? "wav", job.compression ?? "balanced")
+          : await downloadPack(job.pack, job.destination, job.selection, job.processing, report,
+              controller.signal, job.format ?? "wav", job.compression ?? "balanced");
         if (jobs.find(x => x.id == job.id)?.status == "downloading")
           update(job.id, { progress, status: progress.processed == 0 ? "failed" : progress.failed ? "incomplete" : "downloaded",
             files, error: progress.processed == 0 ? "No samples found in this pack." : undefined });
+        const finished = jobs.find(x => x.id == job.id && x.status == "downloaded");
+        if (finished && !finished.sample) {
+          completedDownloads = [...completedDownloads.filter(x => x.id != finished.id), finished];
+          publish([...jobs]);
+        }
       }
       catch (err) {
         if (!["paused", "cancelled"].includes(jobs.find(x => x.id == job.id)?.status ?? "")) {
@@ -115,13 +145,19 @@ async function drain() {
             error: err instanceof Error ? err.message : String(err) });
         }
       }
-      active = null;
+  } finally {
+      active.delete(job.id);
       if (resumeWhenStopped.delete(job.id) && jobs.find(x => x.id == job.id)?.status == "paused")
         update(job.id, { status: "queued", progress: null });
       await persist();
-    }
+      drain();
   }
-  finally { working = false; }
+}
+
+/** Apply a changed limit to queued work without interrupting running downloads. */
+export function refreshDownloadConcurrency() {
+  downloadLimiter.refresh();
+  drain();
 }
 
 export async function enqueuePack(pack: SpliceSamplePack, selection: PackDownloadSelection) {
@@ -129,15 +165,32 @@ export async function enqueuePack(pack: SpliceSamplePack, selection: PackDownloa
   const destination = cfg().sampleDir.trim();
   if (!destination) throw new Error("Choose a sample folder in Settings first.");
   if (!await checkDirExists(destination)) throw new Error("The sample folder no longer exists. Choose a folder in Settings.");
-  if (jobs.some(x => x.pack.uuid == pack.uuid && x.selection == selection && x.destination == destination &&
+  if (jobs.some(x => !x.sample && x.pack.uuid == pack.uuid && x.selection == selection && x.destination == destination && (x.format ?? "wav") == cfg().audioFormat &&
     (x.status == "queued" || x.status == "downloading" || x.status == "paused"))) return false;
 
   publish([...jobs, {
-    id: crypto.randomUUID(), pack, selection, destination, processing: cfg().processing,
+    id: crypto.randomUUID(), pack, selection, destination, processing: cfg().processing, format: cfg().audioFormat,
+    compression: cfg().audioFormat == "wv" ? cfg().wavpackCompression : cfg().flacCompression,
     status: "queued", progress: null
   }]);
   await persist();
   void drain();
+  return true;
+}
+
+export async function enqueueSample(sample: SpliceSample) {
+  await initializeDownloadQueue();
+  const destination = cfg().sampleDir.trim();
+  if (!destination || !await checkDirExists(destination)) throw new Error("Choose an existing sample folder in Settings first.");
+  const format = cfg().audioFormat;
+  if (jobs.some(x => x.sample?.uuid == sample.uuid && x.destination == destination && (x.format ?? "wav") == format &&
+    ["queued", "downloading", "paused"].includes(x.status))) return false;
+  const pack = sample.parents.items[0] ?? { uuid: "unassigned", name: "Unassigned", files: [], permalink_base_url: "" };
+  publish([...jobs, { id: crypto.randomUUID(), pack, sample, selection: "all", destination,
+    processing: cfg().processing, format, compression: format == "wv" ? cfg().wavpackCompression : cfg().flacCompression,
+    status: "queued", progress: null }]);
+  await persist();
+  drain();
   return true;
 }
 
@@ -170,14 +223,14 @@ export async function pauseDownload(id: string) {
   const job = jobs.find(x => x.id == id);
   if (!job || !["queued", "downloading"].includes(job.status)) return;
   update(id, { status: "paused" });
-  active?.id == id && active.controller.abort();
+  active.get(id)?.controller.abort();
   await persist();
 }
 
 export async function resumeDownload(id: string) {
   await initializeDownloadQueue();
   if (jobs.find(x => x.id == id)?.status != "paused") return;
-  if (active?.id == id) resumeWhenStopped.add(id);
+  if (active.has(id)) resumeWhenStopped.add(id);
   else update(id, { status: "queued", progress: null });
   await persist();
   if (!queuePaused) void drain();
@@ -190,7 +243,7 @@ export async function cancelDownload(id: string) {
   if (!job || !["queued", "downloading", "paused"].includes(job.status)) return;
   resumeWhenStopped.delete(id);
   update(id, { status: "cancelled" });
-  active?.id == id && active.controller.abort();
+  active.get(id)?.controller.abort();
   await persist();
 }
 
@@ -212,40 +265,28 @@ export async function moveQueued(id: string, direction: -1 | 1) {
   await persist();
 }
 
-/** Remove a failed or incomplete entry from history without deleting its files. */
-export async function removeFailedDownload(id: string) {
+/** Remove history without deleting the actual audio. */
+export async function removeHistoryDownload(id: string) {
   await initializeDownloadQueue();
-  publish(jobs.filter(job => job.id != id || !["failed", "incomplete", "cancelled"].includes(job.status)));
+  publish(removeHistory(jobs, id));
   await persist();
 }
 
-/** A user supplied marker is separate from verified downloads and can be undone. */
-export async function toggleManualDownloaded(pack: SpliceSamplePack) {
+export async function clearDownloadHistory() {
   await initializeDownloadQueue();
-  const destination = cfg().sampleDir.trim();
-  if (!destination) throw new Error("Choose a sample folder in Settings first.");
-  const marked = jobs.some(job => job.pack.uuid == pack.uuid && job.destination == destination && job.manual);
-  if (marked) publish(jobs.filter(job => !(job.pack.uuid == pack.uuid && job.destination == destination && job.manual)));
-  else publish([...jobs, {
-    id: crypto.randomUUID(), pack, selection: "all", destination, processing: cfg().processing,
-    status: "downloaded", progress: null, manual: true
-  }]);
-  await persist();
-}
-
-export async function removeManualMark(id: string) {
-  await initializeDownloadQueue();
-  publish(jobs.filter(job => job.id != id || !job.manual));
+  publish(removeHistory(jobs));
   await persist();
 }
 
 /** A completed record is only valid while all its WAV files still exist. */
 export async function verifyPackDownloads(pack: SpliceSamplePack, destination: string) {
   await initializeDownloadQueue();
-  for (const job of jobs.filter(x => x.pack.uuid == pack.uuid && x.destination == destination && x.status == "downloaded")) {
+  for (const job of completedDownloads.filter(x => x.pack.uuid == pack.uuid && x.destination == destination)) {
     try {
-      if (job.manual || (job.files?.length && await checkDownloadFiles(destination, job.files))) continue;
+      if (job.files?.length && await checkDownloadFiles(destination, job.files)) continue;
+      completedDownloads = completedDownloads.filter(x => x.id != job.id);
       update(job.id, { status: "incomplete", error: "Some downloaded files are missing. Retry to restore them." });
+      publish([...jobs]);
       await persist();
     }
     catch (err) { log.error("couldn't verify downloaded pack", { pack: pack.name, err }); }
@@ -256,7 +297,7 @@ export async function verifyPackDownloads(pack: SpliceSamplePack, destination: s
 export async function importLegacyPack(pack: SpliceSamplePack, destination: string) {
   if (!IN_TAURI || !destination) return;
   await initializeDownloadQueue();
-  if (jobs.some(job => job.pack.uuid == pack.uuid && job.destination == destination && job.status == "downloaded")) return;
+  if (completedDownloads.some(job => job.pack.uuid == pack.uuid && job.destination == destination)) return;
   const key = `${destination}\0${pack.uuid}`;
   if (legacyChecks.has(key)) return;
   legacyChecks.add(key);
@@ -277,11 +318,12 @@ export async function importLegacyPack(pack: SpliceSamplePack, destination: stri
     }, () => {});
 
     if (!files.length || !await checkDownloadFiles(destination, files)) return;
-    if (jobs.some(job => job.pack.uuid == pack.uuid && job.destination == destination && job.status == "downloaded")) return;
-    publish([...jobs, {
+    if (completedDownloads.some(job => job.pack.uuid == pack.uuid && job.destination == destination)) return;
+    completedDownloads = [...completedDownloads, {
       id: crypto.randomUUID(), pack, selection: "all", destination, processing: cfg().processing,
       status: "downloaded", progress, files
-    }]);
+    }];
+    publish([...jobs]);
     await persist();
   }
   catch (err) {
@@ -295,6 +337,13 @@ export function useDownloadQueue() {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   }, () => jobs);
+}
+
+export function useCompletedDownloads() {
+  return useSyncExternalStore(listener => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }, () => completedDownloads);
 }
 
 export function useQueuePaused() {

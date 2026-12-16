@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { Dropdown, DropdownItem, DropdownMenu, DropdownPopover, DropdownTrigger } from "@heroui/react";
 import { Download } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -51,18 +52,17 @@ export default function SampleContextMenu(
       <Dropdown isOpen={isOpen} onOpenChange={onOpenChange}>
         { /* The menu is anchored to its trigger, so place an invisible one under the cursor. */ }
         <DropdownTrigger
-          aria-label="Sample actions"
+          aria-label={t("Sample actions")}
           excludeFromTabOrder
           className="fixed size-0 pointer-events-none"
           style={{ left: position.x, top: position.y }}
         />
 
         <DropdownPopover placement="bottom start" offset={0}>
-          <DropdownMenu ref={menu} aria-label="Sample actions">
-            <DropdownItem id="download" textValue="Download" onAction={onDownload}>
+          <DropdownMenu ref={menu} aria-label={t("Sample actions")}>
+            <DropdownItem id="download" textValue={t("Download")} onAction={onDownload}>
               <Download className="size-4 shrink-0 text-muted" />
-              Download
-            </DropdownItem>
+              {t("Download")}</DropdownItem>
           </DropdownMenu>
         </DropdownPopover>
       </Dropdown>

@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { IN_TAURI } from "../../native";
@@ -140,7 +141,7 @@ export default function Waveform(
       data-draggable="false"
       role="slider"
       tabIndex={0}
-      aria-label="Seek within sample"
+      aria-label={t("Seek within sample")}
       aria-valuemin={0} aria-valuemax={1} aria-valuenow={progress}
     >
       <svg

@@ -151,6 +151,7 @@ export type SpliceFile = {
 export type SpliceSamplePack = {
   uuid: string,
   name: string,
+  main_genre?: string | null,
   provider?: { name: string } | null,
   permalink_base_url: string,
   files: {

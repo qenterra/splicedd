@@ -11,9 +11,8 @@ html, body {
 }
 
 body {
-  background-image: url("img/bg-gradient.png");
-  background-position: center;
-  background-size: cover;
+  background: var(--background);
+  color: var(--foreground);
 }
 
 /*
@@ -23,6 +22,23 @@ body {
   wins over HeroUI's @layer'd theme.
 */
 :root {
+  /* Soft Graphite semantic roles used by Cadence. */
+  --background: #f4f4f6;
+  --foreground: #1a1a1c;
+  --surface: #e8e8ec;
+  --surface-secondary: #e0e0e6;
+  --surface-tertiary: #d2d2d8;
+  --overlay: #ffffff;
+  --muted: #56565e;
+  --default: #e0e0e6;
+  --default-foreground: #1a1a1c;
+  --accent: #1a1a1c;
+  --accent-foreground: #ffffff;
+  --border: rgba(15, 15, 17, 0.12);
+  --separator: rgba(15, 15, 17, 0.12);
+  --focus: #1a1a1c;
+  --radius: 6px;
+  --field-radius: 6px;
   --field-background: transparent;
   --field-border: var(--border);
   --field-border-width: var(--border-width);
@@ -31,8 +47,22 @@ body {
 }
 
 .dark {
-  --field-background: #121212;
-  --field-hover: color-mix(in oklab, #121212 92%, var(--foreground) 8%);
+  --background: #171719;
+  --foreground: #ffffff;
+  --surface: #202023;
+  --surface-secondary: #27272b;
+  --surface-tertiary: #3b3b41;
+  --overlay: #27272b;
+  --muted: #b9b9c0;
+  --default: #27272b;
+  --default-foreground: #ffffff;
+  --accent: #ffffff;
+  --accent-foreground: #171719;
+  --border: rgba(255, 255, 255, 0.13);
+  --separator: rgba(255, 255, 255, 0.13);
+  --focus: #ffffff;
+  --field-background: #1a1a1c;
+  --field-hover: #27272b;
 }
 
 /*
@@ -42,6 +72,27 @@ body {
 */
 .input-group__prefix {
   border-right-color: transparent;
+}
+
+.nav-action, .sample-action {
+  transition: background-color 140ms ease-out, color 140ms ease-out, transform 110ms ease-out;
+}
+
+.library-panel { border-radius: 14px; }
+.library-row { border-radius: 10px; }
+.nav-action { border-radius: 6px; }
+
+.sample-action:active:not(:disabled), .nav-action:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 /*

@@ -1,8 +1,8 @@
 import * as wav from "node-wav";
 
-import { ProcessingMode } from "./config";
+import { AudioFormat, CompressionPreset, ProcessingMode } from "./config";
 import { isVerbose, LogSpan } from "./log";
-import { restoreSample } from "./native";
+import { encodeLossless, restoreSample } from "./native";
 import { SpliceSample } from "./splice/api";
 import { getMp3SampleRate, MP3_START_DELAY } from "./splice/decoder";
 
@@ -13,7 +13,7 @@ function findOnset(channel: Float32Array, sampleRate: number) {
 }
 
 /** Converts a downloaded preview to WAV using the same processing mode for single samples and packs. */
-export async function encodeSample(
+async function encodeWav(
   mp3: Uint8Array<ArrayBuffer>, sample: SpliceSample, mode: ProcessingMode, span: LogSpan
 ): Promise<Uint8Array> {
   if (mode == "accurate") {
@@ -83,4 +83,12 @@ export async function encodeSample(
   });
   span.step("encoded WAV", { bytes: encoded.byteLength, channels: channels.length });
   return encoded;
+}
+
+/** MP3 preserves the source preview; lossless formats encode the processed PCM. */
+export async function encodeSample(mp3: Uint8Array<ArrayBuffer>, sample: SpliceSample,
+  mode: ProcessingMode, span: LogSpan, format: AudioFormat = "wav", preset: CompressionPreset = "balanced"): Promise<Uint8Array> {
+  if (format == "mp3") return mp3;
+  const wav = await encodeWav(mp3, sample, mode, span);
+  return format == "wav" ? wav : await encodeLossless(wav, format, preset);
 }

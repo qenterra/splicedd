@@ -4,8 +4,7 @@ import { SearchX } from "lucide-react";
 /**
  * Takes up the place of search results when there are none to display.
  */
-export default function StatusMessage({ details, children }: {
-  details?: string,
+export default function StatusMessage({ children }: {
   children: ReactNode
 }) {
   return (
@@ -13,7 +12,6 @@ export default function StatusMessage({ details, children }: {
       <SearchX className="size-8 text-muted" aria-hidden="true" />
       <div className="space-y-1">
         <p className="text-muted">{children}</p>
-        { details != null && <p className="text-sm text-muted/75 max-w-xl">{details}</p> }
       </div>
     </div>
   );

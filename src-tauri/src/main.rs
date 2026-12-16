@@ -7,6 +7,7 @@ mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
 mod restore;
+mod audio_export;
 mod updater;
 
 use tauri::webview::PageLoadEvent;
@@ -83,6 +84,7 @@ fn main() {
             files::dir_exists,
             files::verify_download_files,
             restore::restore_sample,
+            audio_export::encode_lossless,
             updater::fetch_releases,
             logging::write_log_entries,
             logging::set_verbose_logging,

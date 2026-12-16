@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { Button, Link } from "@heroui/react";
 import { ChordType, MusicKey, relativeKey } from "../../splice/entities";
 
@@ -55,8 +56,8 @@ export default function KeyScaleSelection({
       </div>
 
       <div className="flex w-full gap-2">
-        { chordButton("major", "Major") }
-        { chordButton("minor", "Minor") }
+        { chordButton("major", t("Major")) }
+        { chordButton("minor", t("Minor")) }
       </div>
 
       <div className="flex items-center pt-2">
@@ -71,11 +72,11 @@ export default function KeyScaleSelection({
               onKeySet(rel.key);
               onChordSet(rel.chord);
             }}
-          >Make relative</Button>
+          >{t("Make relative")}</Button>
         }
 
         { (selectedKey != null || selectedChord != null) &&
-          <Link href="#" className="ml-auto" onClick={() => { onChordSet(null); onKeySet(null) }}>Clear</Link>
+          <Link href="#" className="ml-auto" onClick={() => { onChordSet(null); onKeySet(null) }}>{t("Clear")}</Link>
         }
       </div>
     </div>

@@ -3,6 +3,8 @@ import { BaseDirectory } from "@tauri-apps/api/path";
 import { useState } from "react";
 import { IN_TAURI } from "./native";
 import { createLogger } from "./log";
+import { resolveAppearance, type Appearance } from "./appearance";
+export type { Appearance } from "./appearance";
 
 const log = createLogger("config");
 
@@ -11,6 +13,8 @@ const log = createLogger("config");
  * they were encoded as MP3s, while the classic modes merely decode them.
  */
 export type ProcessingMode = "accurate" | "classic" | "classic-trimmed";
+export type AudioFormat = "wav" | "mp3" | "flac" | "wv";
+export type CompressionPreset = "fast" | "balanced" | "small";
 
 /**
  * Represents the user configuration file of Splicedd.
@@ -19,14 +23,16 @@ export interface SpliceddConfig {
   sampleDir: string;
 
   processing: ProcessingMode;
-  darkMode: boolean;
+  audioFormat: AudioFormat;
+  flacCompression: CompressionPreset;
+  wavpackCompression: CompressionPreset;
+  concurrentDownloads: number;
+  language: "en" | "ru";
+  appearance: Appearance;
   checkUpdates: boolean;
 
   /** The release tag (e.g. "v1.2.0") the user chose to skip, if any. */
   skippedUpdateVersion: string;
-
-  /** Whether to log much more than usual. Always the case in development builds. */
-  developerMode: boolean;
 
   configured: boolean;
 }
@@ -37,11 +43,15 @@ let saveQueue: Promise<void> = Promise.resolve();
 function defaultCfg(): SpliceddConfig {
   return {
     sampleDir: "",
-    darkMode: true,
+    appearance: "system",
     processing: "accurate",
+    audioFormat: "wav",
+    flacCompression: "balanced",
+    wavpackCompression: "balanced",
+    concurrentDownloads: 3,
+    language: "en",
     checkUpdates: true,
     skippedUpdateVersion: "",
-    developerMode: false,
     configured: false
   }
 }
@@ -70,6 +80,8 @@ export async function loadConfig() {
   // use an in-memory config and skip the first-time setup modal.
   if (!IN_TAURI) {
     globalCfg = { ...defaultCfg(), configured: true };
+    try { if (localStorage.getItem("splicedd-language") == "ru") globalCfg.language = "ru"; }
+    catch { /* Browser previews may disallow local storage. */ }
     return;
   }
 
@@ -88,8 +100,9 @@ export async function loadConfig() {
     // "trimDelay" has been replaced by "processing". It's ignored on purpose - regardless
     // of what it was set to, everyone starts out with the default processing mode.
     // "placeholders" belonged to a feature that has since been removed.
-    const { trimDelay: _, placeholders: __, ...saved } = JSON.parse(raw);
+    const { trimDelay: _, placeholders: __, developerMode: ___, darkMode, ...saved } = JSON.parse(raw);
     globalCfg = { ...defaultCfg(), ...saved };
+    globalCfg.appearance = resolveAppearance(saved.appearance, darkMode);
 
     log.info("config loaded", { config: globalCfg });
   }

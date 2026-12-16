@@ -1,4 +1,5 @@
 import type { SpliceSample, SpliceSearchResponse } from "./splice/api";
+import type { AudioFormat } from "./config";
 
 type SamplePage = SpliceSearchResponse["data"]["assetsSearch"];
 
@@ -15,9 +16,11 @@ export type PackDownloadSelection = "all" | "loop" | "oneshot";
 /** A full pack covers both selections; separate completed selections cover the full pack too. */
 export function isPackDownloaded(
   pack: { uuid: string }, selection: PackDownloadSelection, destination: string,
-  jobs: { pack: { uuid: string }, selection: PackDownloadSelection, destination: string, status: string }[]
+  jobs: { pack: { uuid: string }, selection: PackDownloadSelection, destination: string, status: string, format?: AudioFormat, manual?: boolean }[],
+  format: AudioFormat = "wav"
 ) {
-  const completed = jobs.filter(job => job.pack.uuid == pack.uuid && job.destination == destination && job.status == "downloaded");
+  const completed = jobs.filter(job => job.pack.uuid == pack.uuid && job.destination == destination && job.status == "downloaded" &&
+    !job.manual && (job.format ?? "wav") == format);
   return completed.some(job => job.selection == "all" || job.selection == selection) ||
     (selection == "all" && completed.some(job => job.selection == "loop") && completed.some(job => job.selection == "oneshot"));
 }
@@ -27,7 +30,8 @@ export async function processPackSamples(
   loadPage: (page: number) => Promise<SamplePage>,
   processSample: (sample: SpliceSample) => Promise<"saved" | "skipped">,
   onProgress: (progress: PackDownloadProgress) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  parallelism = 1
 ): Promise<PackDownloadProgress> {
   const progress: PackDownloadProgress = { processed: 0, total: 0, saved: 0, skipped: 0, failed: 0 };
   const seen = new Set<string>();
@@ -46,24 +50,31 @@ export async function processPackSamples(
     if (data.pagination_metadata.currentPage != page)
       throw new Error(`Splice returned page ${data.pagination_metadata.currentPage} instead of ${page}`);
 
-    for (const sample of data.items) {
-      signal?.throwIfAborted();
-      if (seen.has(sample.uuid))
-        continue;
-
+    const pending = data.items.filter(sample => {
+      if (seen.has(sample.uuid)) return false;
       seen.add(sample.uuid);
-      try {
-        const result = await processSample(sample);
-        progress[result]++;
-      }
-      catch {
+      return true;
+    });
+    let next = 0;
+    const worker = async () => {
+      while (next < pending.length) {
         signal?.throwIfAborted();
-        progress.failed++;
+        const sample = pending[next++];
+        try {
+          const result = await processSample(sample);
+          progress[result]++;
+        } catch {
+          signal?.throwIfAborted();
+          progress.failed++;
+        }
+        signal?.throwIfAborted();
+        progress.processed++;
+        onProgress({ ...progress });
       }
-      signal?.throwIfAborted();
-      progress.processed++;
-      onProgress({ ...progress });
-    }
+    };
+    const results = await Promise.allSettled(Array.from({ length: Math.min(pending.length, Math.max(1, parallelism)) }, worker));
+    const failure = results.find((result): result is PromiseRejectedResult => result.status == "rejected");
+    if (failure) throw failure.reason;
   }
 
   signal?.throwIfAborted();
@@ -88,32 +99,36 @@ export function packFolderName(pack: { name: string, provider?: { name: string }
   return `${safeSegment(pack.provider?.name?.trim() || "Unknown artist")} - ${safeSegment(pack.name)}`;
 }
 
-export function packSamplePath(pack: { name: string, provider?: { name: string } | null }, sample: Pick<SpliceSample, "name" | "uuid" | "asset_category_slug">, usedPaths: Set<string>) {
-  return samplePath([packFolderName(pack), sample.asset_category_slug == "loop" ? "loops" : "one-shots"], sample.name, sample.uuid, usedPaths);
+export function packSamplePath(pack: { name: string, provider?: { name: string } | null }, sample: Pick<SpliceSample, "name" | "uuid" | "asset_category_slug">, usedPaths: Set<string>, format: AudioFormat = "wav") {
+  const filename = sample.name.split(/[\\/]/).filter(Boolean).pop() ?? "_";
+  return samplePath([packFolderName(pack), sample.asset_category_slug == "loop" ? "loops" : "one-shot"], filename, sample.uuid, usedPaths, format);
 }
 
 /** Old versions saved directly under the pack name. Used to recognize existing downloads. */
 export function legacyPackSamplePath(packName: string, sampleName: string, uuid: string, usedPaths: Set<string>) {
-  return samplePath([safeSegment(packName)], sampleName, uuid, usedPaths);
+  return samplePath([safeSegment(packName)], sampleName, uuid, usedPaths, "wav", true);
 }
 
 export function legacyPackFolderName(packName: string) {
   return safeSegment(packName);
 }
 
-function samplePath(folders: string[], sampleName: string, uuid: string, usedPaths: Set<string>) {
+function samplePath(folders: string[], sampleName: string, uuid: string, usedPaths: Set<string>, format: AudioFormat = "wav", legacy = false) {
   const parts = sampleName.split(/[\\/]/).filter(Boolean).map(safeSegment);
   if (parts.length == 0)
     parts.push("_");
   let filename = parts.pop()!;
-  if (!/\.wav$/i.test(filename))
-    filename += ".wav";
+  if (legacy || format == "wav") {
+    if (!/\.wav$/i.test(filename)) filename += ".wav";
+  } else {
+    filename = filename.replace(/\.(wav|mp3|flac|wv)$/i, "") + `.${format}`;
+  }
 
   const parent = [...folders, ...parts].join("/");
   let relativePath = `${parent}/${filename}`;
   for (let collision = 0; usedPaths.has(relativePath.toLowerCase()); collision++) {
     const suffix = safeSegment(uuid);
-    relativePath = `${parent}/${filename.slice(0, -4)}-${suffix}${collision || ""}.wav`;
+    relativePath = `${parent}/${filename.slice(0, -(format.length + 1))}-${suffix}${collision || ""}.${format}`;
   }
   usedPaths.add(relativePath.toLowerCase());
   return relativePath;

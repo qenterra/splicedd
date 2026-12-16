@@ -1,45 +1,24 @@
-import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { AudioLines, Download, Package } from "lucide-react";
+import { t } from "../../i18n";
+import { AudioLines, Download, Heart, Package, Settings } from "lucide-react";
 
-/** What the user is currently looking for. */
-export type BrowsingMode = "samples" | "packs" | "downloads";
+export type BrowsingMode = "samples" | "packs" | "favorites" | "downloads" | "settings";
 
-/** Makes the buttons match the other fields. The group clips them to the shape of one. */
-const MODE_BUTTON_CLASSES = [
-  "rounded-none!",
-  "[--toggle-button-bg:var(--field-background)]",
-  "[--toggle-button-bg-hover:var(--field-hover)]",
-  "[--toggle-button-bg-pressed:var(--field-hover)]"
-].join(" ");
+const ITEMS = [
+  { id: "samples", label: "Sounds", icon: AudioLines },
+  { id: "packs", label: "Packs", icon: Package },
+  { id: "favorites", label: "Favorites", icon: Heart },
+  { id: "downloads", label: "Downloads", icon: Download },
+  { id: "settings", label: "Settings", icon: Settings }
+] as const;
 
-/**
- * Switches between looking for individual samples and entire sample packs.
- */
-export default function ModeToggle({ mode, onChange }: {
-  mode: BrowsingMode,
-  onChange: (mode: BrowsingMode) => void
-}) {
-  return (
-    <ToggleButtonGroup
-      aria-label="Search for"
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[mode]}
-      onSelectionChange={keys => onChange([...keys][0] as BrowsingMode)}
-      className="shrink-0 rounded-field border border-border overflow-hidden"
-    >
-      <ToggleButton id="samples" className={MODE_BUTTON_CLASSES}>
-        <AudioLines className="size-4" />
-        Samples
-      </ToggleButton>
-      <ToggleButton id="packs" className={MODE_BUTTON_CLASSES}>
-        <Package className="size-4" />
-        Packs
-      </ToggleButton>
-      <ToggleButton id="downloads" className={MODE_BUTTON_CLASSES}>
-        <Download className="size-4" />
-        Downloads
-      </ToggleButton>
-    </ToggleButtonGroup>
-  );
+export default function ModeToggle({ mode, onChange }: { mode: BrowsingMode, onChange: (mode: BrowsingMode) => void }) {
+  return <nav aria-label={t("Library")} className="flex flex-1 flex-col gap-1">
+    {ITEMS.map(({ id, label, icon: Icon }) => <button key={id} type="button" title={t(label)} aria-label={t(label)}
+      aria-current={mode == id ? "page" : undefined} onClick={() => onChange(id)}
+      className={`nav-action flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left cursor-pointer ${id == "settings" ? "mt-auto" : ""}
+        ${mode == id ? "bg-surface-secondary font-medium text-foreground" : "text-muted hover:bg-surface-secondary hover:text-foreground"}`}>
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <span className="hidden md:inline">{t(label)}</span>
+    </button>)}
+  </nav>;
 }

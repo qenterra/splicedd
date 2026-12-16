@@ -15,7 +15,8 @@ window.Buffer = Buffer; // required for node-wav
 initLogging();
 
 await loadConfig();
-await setVerbose(cfg().developerMode);
+document.documentElement.lang = cfg().language;
+await setVerbose(false);
 
 refreshDarkMode();
 

@@ -78,8 +78,9 @@ pub async fn write_sample_file(request: Request<'_>) -> Result<(), String> {
 
     let started = Instant::now();
 
-    if !relative_path.to_ascii_lowercase().ends_with(".wav") {
-        return fail(format!("The relative path must end with .wav (got {relative_path:?})"));
+    let ext = Path::new(&relative_path).extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !["wav", "mp3", "flac", "wv"].contains(&ext.as_str()) {
+        return fail(format!("Unsupported audio file extension (got {relative_path:?})"));
     }
 
     let mut full_path = PathBuf::from(base_dir);
