@@ -1,9 +1,11 @@
 import { friendlyDownloadError, t } from "../../i18n";
 import { Button } from "@heroui/react";
+import { useState } from "react";
 import { Check, ChevronDown, ChevronUp, CircleAlert, Clock3, Download, Pause, Play, RotateCw, Trash2, X } from "lucide-react";
 
 import { DownloadJob, cancelDownload, clearDownloadHistory, moveQueued, pauseDownload, removeHistoryDownload,
   removeQueued, resumeDownload, retryDownload, setQueuePaused, useDownloadQueue, useQueuePaused } from "../../download-queue";
+import { EmptyState } from "./status-message";
 import { packFolderName } from "../../pack-batch";
 
 const SELECTION = { all: "Entire pack", loop: "Loops", oneshot: "One-shots" };
@@ -71,6 +73,7 @@ function DownloadRow({ job, first = false, last = false }: { job: DownloadJob, f
 }
 
 export default function DownloadsPage() {
+  const [tab, setTab] = useState<"active" | "completed">("active");
   const jobs = useDownloadQueue();
   const paused = useQueuePaused();
   const active = jobs.filter(job => ["downloading", "queued", "paused"].includes(job.status));
@@ -78,23 +81,25 @@ export default function DownloadsPage() {
   const history = jobs.filter(job => !["downloading", "queued", "paused"].includes(job.status)).reverse();
 
   return <div className="library-panel flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6">
-    <div className="flex justify-between items-center gap-3">
+    <div className="flex justify-between items-start gap-3 flex-wrap">
       <h1 className="text-lg font-semibold">{t("Downloads")}</h1>
-      {active.length > 0 && <Button size="sm" variant="secondary" onClick={() => void setQueuePaused(!paused)}>
-        {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-        {t(paused ? "Resume queue" : "Pause after current")}
-      </Button>}
+      <div className="flex gap-1" role="group" aria-label={t("Download status")}>
+        {(["active", "completed"] as const).map(value => <button key={value} type="button" aria-pressed={tab == value} onClick={() => setTab(value)}
+          className={`px-3 py-2 rounded-lg text-sm cursor-pointer ${tab == value ? "bg-surface-tertiary font-medium" : "text-muted hover:bg-surface-secondary"}`}>
+          {value == "active" ? `${t("Active")} · ${active.length}` : `${t("Completed")} · ${history.length}`}
+        </button>)}
+      </div>
     </div>
-    {jobs.length == 0 ? <p className="text-sm text-muted mt-4">{t("Your downloads will appear here. Choose a pack to add it to the queue.")}</p> : <>
-      {active.length > 0 && <section className="mt-5"><h2 className="text-sm font-medium text-muted">{t("Queue")} · {active.length}{paused ? ` · ${t("Paused")}` : ""}</h2>
-        {active.map(job => <DownloadRow key={job.id} job={job}
-          first={queued[0]?.id == job.id} last={queued[queued.length - 1]?.id == job.id} />)}</section>}
-      {history.length > 0 && <section className="mt-5"><div className="flex items-center justify-between gap-3">
-        <div><h2 className="text-sm font-medium text-muted">{t("History")} · {history.length}</h2>
-          <p className="text-xs text-muted mt-1">{t("Removing history keeps downloaded files.")}</p></div>
-        <Button size="sm" variant="ghost" onClick={() => void clearDownloadHistory()}><Trash2 className="size-4" />{t("Clear history")}</Button>
-        </div>
-        {history.map(job => <DownloadRow key={job.id} job={job} />)}</section>}
-    </>}
+    {tab == "active" ? <section className="mt-5">
+      {active.length ? <><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-medium text-muted">{t("Queue")} · {active.length}{paused ? ` · ${t("Paused")}` : ""}</h2>
+        <Button size="sm" variant="secondary" onClick={() => void setQueuePaused(!paused)}>{paused ? <Play className="size-4" /> : <Pause className="size-4" />}{t(paused ? "Resume" : "Pause")}</Button></div>
+        {active.map(job => <DownloadRow key={job.id} job={job} first={queued[0]?.id == job.id} last={queued[queued.length - 1]?.id == job.id} />)}</>
+        : <EmptyState icon={Download} detail={t("Downloads you start will appear here.")}>{t("No active downloads.")}</EmptyState>}
+    </section> : <section className="mt-5">
+      {history.length ? <><div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-medium text-muted">{t("History")} · {history.length}</h2>
+        <p className="text-xs text-muted mt-1">{t("Removing history keeps downloaded files.")}</p></div>
+        <Button size="sm" variant="ghost" onClick={() => void clearDownloadHistory()}><Trash2 className="size-4" />{t("Clear history")}</Button></div>
+        {history.map(job => <DownloadRow key={job.id} job={job} />)}</> : <EmptyState icon={Check}>{t("No completed downloads yet.")}</EmptyState>}
+    </section>}
   </div>;
 }

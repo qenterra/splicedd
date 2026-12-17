@@ -75,7 +75,7 @@ jobs:
         include:
           - id: macos-arm64
             platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --bundles app"
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -92,6 +92,16 @@ jobs:
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         with:
           args: ${{ matrix.args }}
+      - name: Create macOS disk image
+        shell: bash
+        run: |
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/splicedd.app"
+          STAGING="$RUNNER_TEMP/splicedd-dmg"
+          OUTPUT="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
+          mkdir -p "$STAGING" "$OUTPUT"
+          ditto "$APP" "$STAGING/splicedd.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -quiet -volname Splicedd -srcfolder "$STAGING" -format UDZO "$OUTPUT/splicedd.dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bundles-${{ matrix.id }}
@@ -110,6 +120,8 @@ jobs:
       attestations: write # record the build-provenance attestation
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: staging
@@ -139,7 +151,8 @@ jobs:
         shell: bash
         run: |
           VERSION="${{ needs.gate.outputs.version }}"
-          printf 'This release adds concurrent downloads, favorites, and a refreshed interface.\n\n' > "$RUNNER_TEMP/release-notes.md"
+          PREVIOUS_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          printf 'Updates to the Splicedd desktop app.\n\n' > "$RUNNER_TEMP/release-notes.md"
           awk -v version="$VERSION" '$0 ~ "^## \\[" version "\\]" { found=1; next } /^## \[/ && found { exit } found { sub(/^### /, "## "); print }' CHANGELOG.md >> "$RUNNER_TEMP/release-notes.md"
           cat >> "$RUNNER_TEMP/release-notes.md" <<NOTES
 
@@ -157,7 +170,7 @@ jobs:
 
           ## Full changelog
 
-          https://github.com/qenterra/splicedd/compare/36fed573d2edc478f53a4c9676479dc5cfdd629b...v$VERSION
+          https://github.com/qenterra/splicedd/compare/${PREVIOUS_TAG}...v$VERSION
           NOTES
 
       # Cryptographic proof these files were built by this workflow in this repo.

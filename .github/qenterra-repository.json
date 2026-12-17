@@ -23,7 +23,7 @@
   "conduct_contact": "mailto:support@qenterra.com",
   "copyright_holder": "Nikita Melnychenko (QenTerra)",
   "copyright_year_range": "2026",
-  "current_version": "2.5.0",
+  "current_version": "2.5.1",
   "default_branch": "main",
   "dependabot_ecosystem": "npm",
   "description": "Desktop client for browsing Splice sounds and exporting sample previews.",

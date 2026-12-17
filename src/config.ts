@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IN_TAURI } from "./native";
 import { createLogger } from "./log";
 import { resolveAppearance, type Appearance } from "./appearance";
+import { resolveLanguage } from "./language";
 export type { Appearance } from "./appearance";
 
 const log = createLogger("config");
@@ -49,7 +50,7 @@ function defaultCfg(): SpliceddConfig {
     flacCompression: "balanced",
     wavpackCompression: "balanced",
     concurrentDownloads: 3,
-    language: "en",
+    language: resolveLanguage(typeof navigator == "undefined" ? [] : navigator.languages),
     checkUpdates: true,
     skippedUpdateVersion: "",
     configured: false
@@ -80,7 +81,7 @@ export async function loadConfig() {
   // use an in-memory config and skip the first-time setup modal.
   if (!IN_TAURI) {
     globalCfg = { ...defaultCfg(), configured: true };
-    try { if (localStorage.getItem("splicedd-language") == "ru") globalCfg.language = "ru"; }
+    try { globalCfg.language = resolveLanguage(navigator.languages, localStorage.getItem("splicedd-language")); }
     catch { /* Browser previews may disallow local storage. */ }
     return;
   }
@@ -103,6 +104,7 @@ export async function loadConfig() {
     const { trimDelay: _, placeholders: __, developerMode: ___, darkMode, ...saved } = JSON.parse(raw);
     globalCfg = { ...defaultCfg(), ...saved };
     globalCfg.appearance = resolveAppearance(saved.appearance, darkMode);
+    globalCfg.language = resolveLanguage(navigator.languages, saved.language);
 
     log.info("config loaded", { config: globalCfg });
   }
