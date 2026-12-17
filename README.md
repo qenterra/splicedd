@@ -34,9 +34,9 @@ Screenshots show the current interface with the application's synthetic browser-
 
 ## Requirements and availability
 
-Prebuilt 2.5.0 downloads are available for Apple Silicon macOS, Windows x64, and Linux x86-64 on the [releases page](https://github.com/qenterra/splicedd/releases/latest). Internet access is needed to browse and retrieve previews. The application does not require a Splice sign-in.
+Splicedd 2.5.0 is available for Apple silicon Macs running macOS 11 or later as a [disk image](https://github.com/qenterra/splicedd/releases/latest). Windows and Linux release builds are not provided. Internet access is needed to browse and retrieve previews. The application does not require a Splice sign-in.
 
-The macOS build is ad hoc signed and is not notarized. macOS may block its first launch; review the warning and use **System Settings → Privacy & Security → Open Anyway** if you choose to run it. The Windows installer is unsigned. Compatibility with every DAW and operating-system configuration has not been verified.
+The macOS build is ad hoc signed and is not notarized. macOS may block its first launch; review the warning and use **System Settings → Privacy & Security → Open Anyway** if you choose to run it. Compatibility with every DAW and operating-system configuration has not been verified.
 
 ## Getting started
 

@@ -2,9 +2,9 @@
 
 ## Install
 
-Download the appropriate asset from [Releases](https://github.com/qenterra/splicedd/releases/latest). Version 2.5.0 provides an Apple Silicon macOS application archive, a Windows x64 installer, and Linux x86-64 AppImage and Debian packages.
+Download the appropriate asset from [Releases](https://github.com/qenterra/splicedd/releases/latest). Version 2.5.0 provides a macOS disk image for Apple silicon. Open the DMG and drag Splicedd to Applications.
 
-The macOS application is ad hoc signed and not notarized, and the Windows installer is unsigned. Your operating system may warn before launching them. Use its normal security prompts and decide whether to trust the download.
+The macOS application is ad hoc signed and not notarized. macOS may warn before launching it. Use its normal security prompts and decide whether to trust the download.
 
 ## Update
 

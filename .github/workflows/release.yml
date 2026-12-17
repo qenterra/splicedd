@@ -2,7 +2,7 @@ name: Release
 
 # Releases are cut by release commits on master. Push a commit whose
 # message starts with `chore(release):` and matches the version in package.json,
-# e.g. `chore(release): publish Splicedd 2.5.0`, and this workflow builds every platform,
+# e.g. `chore(release): publish Splicedd 2.5.0`, and this workflow builds macOS Apple silicon,
 # attaches GitHub build-provenance attestations, and prepares a draft release.
 on:
   push:
@@ -70,15 +70,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: windows-x64
-            platform: windows-latest
-            args: ""
           - id: macos-arm64
             platform: macos-latest
             args: "--target aarch64-apple-darwin"
-          - id: linux-x64
-            platform: ubuntu-22.04
-            args: ""
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -89,12 +83,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ contains(matrix.id, 'macos') && 'aarch64-apple-darwin' || '' }}
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev libwebkit2gtk-4.1-dev build-essential curl wget \
-            file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: yarn install --frozen-lockfile
       - run: yarn test
       # No tagName => tauri-action only builds; the publish job owns the release.
@@ -123,9 +111,7 @@ jobs:
         with:
           path: staging
 
-      # Custom filenames. NOTE: the suffixes -setup.exe/.msi/.dmg/.AppImage/.deb
-      # are required — the in-app updater (src/updater.ts, pickInstaller) matches
-      # assets by suffix. Change the names freely but keep the endings intact.
+      # Keep the platform and architecture in the macOS disk image name.
       - name: Collect & rename installers
         shell: bash
         run: |
@@ -141,10 +127,7 @@ jobs:
           # Anchor on the per-job artifact dirs (bundles-<matrix.id>); upload-artifact
           # strips the target-triple prefix, so match by extension, not inner dirs.
           shopt -s globstar nullglob
-          collect "staging/bundles-windows-x64/**/*-setup.exe"  "Splicedd-$VERSION-windows-x64-setup.exe"
-          collect "staging/bundles-macos-arm64/**/*.dmg"        "Splicedd-$VERSION-macos-arm64.dmg"
-          collect "staging/bundles-linux-x64/**/*.AppImage"     "Splicedd-$VERSION-linux-x86_64.AppImage"
-          collect "staging/bundles-linux-x64/**/*.deb"          "Splicedd-$VERSION-linux-x86_64.deb"
+          collect "staging/bundles-macos-arm64/**/*.dmg" "splicedd-$VERSION-macos-arm64.dmg"
           (cd release && sha256sum ./* > SHA256SUMS.txt)
           echo "Assets to publish:"
           ls -la release
@@ -159,7 +142,7 @@ jobs:
 
           ## Downloads
 
-          Installers are available below for Windows x64, macOS Apple silicon, and Linux x64. Checksums are in \`SHA256SUMS.txt\`. The macOS application is ad-hoc signed and not notarized. Installation is manual.
+          A disk image for macOS Apple silicon is available below. Checksums are in \`SHA256SUMS.txt\`. The macOS application is ad-hoc signed and not notarized. Installation is manual.
 
           ## Known issues
 
@@ -167,11 +150,11 @@ jobs:
 
           ## Verification
 
-          Automated frontend and Rust tests passed locally on macOS Apple silicon. The release workflow builds all listed platforms; interactive verification on Windows and Linux has not been performed.
+          The release workflow runs frontend tests and builds the macOS Apple silicon bundle. Native and interactive acceptance require separate verification.
 
           ## Full changelog
 
-          https://github.com/qenterra/splicedd/compare/v2.4.0...v$VERSION
+          https://github.com/qenterra/splicedd/compare/36fed573d2edc478f53a4c9676479dc5cfdd629b...v$VERSION
           NOTES
 
       # Cryptographic proof these files were built by this workflow in this repo.

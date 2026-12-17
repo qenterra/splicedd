@@ -30,7 +30,7 @@
 - Replace the interface's character illustrations and update the Settings credits.
 
 [2.5.0]: https://github.com/qenterra/splicedd/compare/v2.4.0...v2.5.0
-[2.4.0]: https://github.com/qenterra/splicedd/releases/tag/v2.4.0
+[2.4.0]: https://github.com/qenterra/splicedd/tree/v2.4.0
 
 ## [2.3.0] - 2026-12-09
 
