@@ -2,12 +2,12 @@ import { t } from "../../i18n";
 import { useRef } from "react";
 
 import { SpliceSamplePack } from "../../splice/api";
-import { PackSearch } from "../packSearch";
-import ResultPagination from "./ResultPagination";
-import StatusMessage from "./StatusMessage";
-import TagPills from "./TagPills";
-import PackDownloadButton from "./PackDownloadButton";
-import FavoriteButton from "./FavoriteButton";
+import { PackSearch } from "../pack-search";
+import ResultPagination from "./result-pagination";
+import StatusMessage from "./status-message";
+import TagPills from "./tag-pills";
+import PackDownloadButton from "./pack-download-button";
+import FavoriteButton from "./favorite-button";
 
 /**
  * Provides a view of the packs found by the given search, alongside genres to filter them by.

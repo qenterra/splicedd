@@ -1,6 +1,6 @@
 <p align="center">
   <img
-    src="src-tauri/icons/128x128@2x.png"
+    src="src-tauri/icons/icon-256.png"
     width="128"
     height="128"
     alt="Splicedd app icon"
@@ -11,7 +11,7 @@
 
 Splicedd is a desktop client for browsing Splice sounds and saving sample previews for use in music production. This fork adds pack downloads, a download queue, local favorites, export formats, and an English and Russian interface.
 
-[Download](https://github.com/qenterra/splicedd/releases/latest) · [Features](#features) · [Getting started](#getting-started) · [Audio formats](#audio-formats) · [Development](#development) · [Support](#support)
+[Download](https://github.com/qenterra/splicedd/releases/latest) · [Features](#features) · [Getting started](#getting-started) · [Audio formats](#audio-formats) · [Documentation](docs/readme.md) · [Wiki](https://github.com/qenterra/splicedd/wiki) · [Development](#development) · [Support](#support)
 
 > Splicedd is an independent fork of [ascpixi/splicedd](https://github.com/ascpixi/splicedd). It is not affiliated with Splice. Saved audio comes from MP3 previews; it is not the original licensed sample file.
 
@@ -32,11 +32,19 @@ Screenshots show the current interface with the application's synthetic browser-
 - Export MP3 previews or processed WAV, FLAC, and WavPack files. Choose lossless compression presets for FLAC and WavPack.
 - Use English or Russian and choose light, dark, or system appearance.
 
-## Requirements and availability
+## Status
+
+Splicedd 2.5.0 is the current public release.
+
+## Requirements
 
 Splicedd 2.5.0 is available for Apple silicon Macs running macOS 11 or later as a [disk image](https://github.com/qenterra/splicedd/releases/latest). Windows and Linux release builds are not provided. Internet access is needed to browse and retrieve previews. The application does not require a Splice sign-in.
 
 The macOS build is ad hoc signed and is not notarized. macOS may block its first launch; review the warning and use **System Settings → Privacy & Security → Open Anyway** if you choose to run it. Compatibility with every DAW and operating-system configuration has not been verified.
+
+## Install
+
+Download the [macOS DMG](https://github.com/qenterra/splicedd/releases/latest), open it, and drag Splicedd to Applications. Updates are installed manually.
 
 ## Getting started
 
@@ -60,7 +68,7 @@ For update, removal, and source-build instructions, see the [documentation](docs
 
 FLAC and WavPack presets trade encoding time for file size; they do not change the decoded audio. Lossless export preserves the processed preview, but cannot recover information already lost when the source was encoded as MP3. Choose a format your DAW supports.
 
-## Privacy and data
+## Privacy and security
 
 Searches and preview requests connect to Splice and its content hosts. Optional update checks contact GitHub; updates are installed manually. Settings, favorites, and download history are stored locally in the application's configuration directory, and downloaded audio is saved in the folder you choose. The application also writes local diagnostic logs. Review logs before sharing them because they may contain local paths or other contextual information.
 

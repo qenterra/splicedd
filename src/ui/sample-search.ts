@@ -4,7 +4,7 @@ import { SpliceSample, SpliceSamplePack, SpliceSearchResponse, createRandomSeed,
 import { ChordType, MusicKey, SpliceSampleType, SpliceSortBy, SpliceTag } from "../splice/entities";
 import { searchAssets } from "../splice/request";
 import { createLogger } from "../log";
-import { BpmFilter, BpmFilterType } from "./components/BpmSelection";
+import { BpmFilter, BpmFilterType } from "./components/bpm-selection";
 
 const log = createLogger("search");
 

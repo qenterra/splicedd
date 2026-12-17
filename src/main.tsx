@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { Buffer } from "buffer";
 import { ToastProvider } from "@heroui/react";
 
-import App from "./ui/App";
+import App from "./ui/app";
 import { cfg, loadConfig } from "./config";
 import { initLogging, setVerbose } from "./log";
 import { refreshDarkMode } from "./ui/theming";

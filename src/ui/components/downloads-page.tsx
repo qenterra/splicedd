@@ -3,8 +3,8 @@ import { Button } from "@heroui/react";
 import { Check, ChevronDown, ChevronUp, CircleAlert, Clock3, Download, Pause, Play, RotateCw, Trash2, X } from "lucide-react";
 
 import { DownloadJob, cancelDownload, clearDownloadHistory, moveQueued, pauseDownload, removeHistoryDownload,
-  removeQueued, resumeDownload, retryDownload, setQueuePaused, useDownloadQueue, useQueuePaused } from "../../downloadQueue";
-import { packFolderName } from "../../packBatch";
+  removeQueued, resumeDownload, retryDownload, setQueuePaused, useDownloadQueue, useQueuePaused } from "../../download-queue";
+import { packFolderName } from "../../pack-batch";
 
 const SELECTION = { all: "Entire pack", loop: "Loops", oneshot: "One-shots" };
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { downloadJobsConflict, removeHistory } from "../src/downloadPolicy.ts";
+import { downloadJobsConflict, removeHistory } from "../src/download-policy.ts";
 
 test("removing one or all history entries leaves queued, paused and running jobs alone", () => {
   const jobs = ["queued", "downloading", "paused", "downloaded", "failed"].map((status, i) => ({ id: String(i), status }));

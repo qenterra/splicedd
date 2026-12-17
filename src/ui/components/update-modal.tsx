@@ -5,7 +5,7 @@ import { ArrowDownToLine } from "lucide-react";
 
 import { ReleaseNotes, UpdateInfo, disableUpdateChecks, openUpdateRelease, skipUpdate } from "../../updater";
 import { createLogger } from "../../log";
-import Markdown from "./Markdown";
+import Markdown from "./markdown";
 
 const log = createLogger("updater");
 

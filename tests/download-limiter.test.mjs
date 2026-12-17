@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DownloadLimiter } from "../src/downloadLimiter.ts";
+import { DownloadLimiter } from "../src/download-limiter.ts";
 
 test("limits concurrent transfers across callers and adapts to a higher limit", async () => {
   let limit = 2, active = 0, peak = 0;

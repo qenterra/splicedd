@@ -4,9 +4,9 @@ import { Button, Popover, PopoverContent, PopoverDialog, toast } from "@heroui/r
 import { Check, Download } from "lucide-react";
 
 import { cfg } from "../../config";
-import { enqueuePack, importLegacyPack, useCompletedDownloads, useDownloadQueue, verifyPackDownloads } from "../../downloadQueue";
+import { enqueuePack, importLegacyPack, useCompletedDownloads, useDownloadQueue, verifyPackDownloads } from "../../download-queue";
 import { IN_TAURI } from "../../native";
-import { isPackDownloaded, PackDownloadSelection } from "../../packBatch";
+import { isPackDownloaded, PackDownloadSelection } from "../../pack-batch";
 import { SpliceSamplePack } from "../../splice/api";
 
 const OPTIONS: { selection: PackDownloadSelection, label: string }[] = [

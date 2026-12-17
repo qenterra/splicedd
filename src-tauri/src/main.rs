@@ -7,6 +7,7 @@ mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
 mod restore;
+#[path = "audio-export.rs"]
 mod audio_export;
 mod updater;
 

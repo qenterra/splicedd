@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src-tauri/Cargo.toml",
+      "sha256": "45ac842fc939e0c80af3c322bd7d7d227851feb56e1896d10b329d7bf194f07b",
+      "bytes": 964
+    },
+    {
+      "path": "src-tauri/Cargo.lock",
+      "sha256": "3b52cf3225c06d853263cc98ba83cd1a3ab97647dbb7bc8a10036abd50535d0e",
+      "bytes": 136658
+    }
+  ]
+}

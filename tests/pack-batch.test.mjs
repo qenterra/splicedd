@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPackDownloaded, legacyPackSamplePath, packFolderName, packSamplePath, processPackSamples } from "../src/packBatch.ts";
+import { isPackDownloaded, legacyPackSamplePath, packFolderName, packSamplePath, processPackSamples } from "../src/pack-batch.ts";
 
 const sample = uuid => ({ uuid });
 const page = (currentPage, totalPages, records, items) => ({

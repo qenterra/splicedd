@@ -3,7 +3,7 @@ import { ToggleButton } from "@heroui/react";
 import { EllipsisVertical } from "lucide-react";
 
 import { SpliceTag } from "../../splice/entities";
-import { TAG_PILL_CLASSES } from "../fieldStyles";
+import { TAG_PILL_CLASSES } from "../field-styles";
 
 /**
  * Provides a row of tags that can be toggled. Only a single line of them is visible until expanded.

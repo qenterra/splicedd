@@ -1,20 +1,23 @@
 name: Release
 
-# Releases are cut by release commits on master. Push a commit whose
+# Releases are cut by release commits on main. Push a commit whose
 # message starts with `chore(release):` and matches the version in package.json,
 # e.g. `chore(release): publish Splicedd 2.5.0`, and this workflow builds macOS Apple silicon,
 # attaches GitHub build-provenance attestations, and prepares a draft release.
 on:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # Cheap guard: every push to master runs this, but only milestone commits
+  # Cheap guard: every push to main runs this, but only milestone commits
   # proceed to the (expensive) build + publish jobs below.
   gate:
     runs-on: ubuntu-latest
@@ -23,7 +26,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       tag: ${{ steps.check.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0 # need tags to detect an already-released version
       - id: check
@@ -75,21 +78,21 @@ jobs:
             args: "--target aarch64-apple-darwin"
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: yarn
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ contains(matrix.id, 'macos') && 'aarch64-apple-darwin' || '' }}
       - run: yarn install --frozen-lockfile
       - run: yarn test
       # No tagName => tauri-action only builds; the publish job owns the release.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         with:
           args: ${{ matrix.args }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bundles-${{ matrix.id }}
           if-no-files-found: error
@@ -106,8 +109,8 @@ jobs:
       id-token: write # OIDC identity used to sign the attestation
       attestations: write # record the build-provenance attestation
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: staging
 
@@ -160,12 +163,12 @@ jobs:
       # Cryptographic proof these files were built by this workflow in this repo.
       # Verify with: gh attestation verify <file> --repo qenterra/splicedd
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45 # v2
         with:
           subject-path: "release/*"
 
       - name: Prepare draft release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ needs.gate.outputs.tag }}
           target_commitish: ${{ github.sha }}

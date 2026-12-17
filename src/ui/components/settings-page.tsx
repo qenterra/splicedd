@@ -1,11 +1,11 @@
 import { ReactNode } from "react";
 import { Button, InputGroup, InputGroupInput, InputGroupPrefix, Link, ListBox, ListBoxItem, ListBoxItemIndicator, Select, SelectIndicator, SelectPopover, SelectTrigger, SelectValue, Switch, SwitchControl, SwitchThumb, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { FolderOpen, Wrench } from "lucide-react";
-import BrowseButton from "./BrowseButton";
+import BrowseButton from "./browse-button";
 import { Appearance, AudioFormat, CompressionPreset, ProcessingMode, cfg, mutateCfg, mutateCfgSync, useCfgSyncedState } from "../../config";
 import { refreshDarkMode } from "../theming";
-import { FIELD_BUTTON_CLASSES } from "../fieldStyles";
-import { refreshDownloadConcurrency } from "../../downloadQueue";
+import { FIELD_BUTTON_CLASSES } from "../field-styles";
+import { refreshDownloadConcurrency } from "../../download-queue";
 import { setLanguage, t, type Language } from "../../i18n";
 
 const PROCESSING_MODES: { id: ProcessingMode, name: string, description: string }[] = [

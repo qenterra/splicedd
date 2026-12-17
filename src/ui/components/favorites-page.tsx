@@ -5,8 +5,8 @@ import { useFavorites } from "../../favorites";
 import type { SpliceSamplePack } from "../../splice/api";
 import type { SpliceTag } from "../../splice/entities";
 import type { PlaybackController } from "../playback";
-import { PackCard } from "./PackList";
-import SampleListEntry from "./SampleListEntry";
+import { PackCard } from "./pack-list";
+import SampleListEntry from "./sample-list-entry";
 
 export default function FavoritesPage({ playback, onPackOpen, onTagClick }: {
   playback: PlaybackController, onPackOpen: (pack: SpliceSamplePack) => void, onTagClick: (tag: SpliceTag) => void

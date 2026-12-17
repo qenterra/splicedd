@@ -1,1 +1,1 @@
-[Splicedd](https://github.com/qenterra/splicedd) · [Releases](https://github.com/qenterra/splicedd/releases) · [Support](https://github.com/qenterra/splicedd/blob/master/SUPPORT.md) · [License](https://github.com/qenterra/splicedd/blob/master/LICENSE)
+[Splicedd](https://github.com/qenterra/splicedd) · [Releases](https://github.com/qenterra/splicedd/releases) · [Support](https://github.com/qenterra/splicedd/blob/main/SUPPORT.md) · [License](https://github.com/qenterra/splicedd/blob/main/LICENSE)

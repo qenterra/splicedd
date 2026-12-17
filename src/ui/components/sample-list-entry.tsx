@@ -12,18 +12,18 @@ import { save } from "@tauri-apps/plugin-dialog";
 
 import { cfg } from "../../config";
 import { concatBytes, readBody } from "../../download";
-import { DRAG_PREVIEW_ICON } from "../../dragIcon";
+import { DRAG_PREVIEW_ICON } from "../../drag-icon";
 import { PlaybackClaim, PlaybackController } from "../playback";
 import { Mp3Stream, shouldStream } from "../streaming";
 import { SpliceTag } from "../../splice/entities";
 import { SpliceSample, SpliceSamplePack } from "../../splice/api";
 import { describeMp3, SpliceAudioDecoder } from "../../splice/decoder";
 import { createLogger, LogSpan, shortUrl } from "../../log";
-import { encodeSample } from "../../sampleExport";
-import SampleContextMenu, { ContextMenuPosition, isContextMenuPress } from "./SampleContextMenu";
-import Waveform from "./Waveform";
-import FavoriteButton from "./FavoriteButton";
-import { enqueueSample } from "../../downloadQueue";
+import { encodeSample } from "../../sample-export";
+import SampleContextMenu, { ContextMenuPosition, isContextMenuPress } from "./sample-context-menu";
+import Waveform from "./waveform";
+import FavoriteButton from "./favorite-button";
+import { enqueueSample } from "../../download-queue";
 
 const log = createLogger("sample");
 

@@ -2,12 +2,12 @@ import { fetch } from "@tauri-apps/plugin-http";
 
 import type { AudioFormat, CompressionPreset, ProcessingMode } from "./config";
 import { concatBytes, readBody } from "./download";
-import { downloadLimiter } from "./downloadConcurrency";
+import { downloadLimiter } from "./download-concurrency";
 import { createLogger, shortUrl } from "./log";
 import { checkFileExists, writeSampleFile } from "./native";
-import { packSamplePath, processPackSamples } from "./packBatch";
-import type { PackDownloadProgress, PackDownloadSelection } from "./packBatch";
-import { encodeSample } from "./sampleExport";
+import { packSamplePath, processPackSamples } from "./pack-batch";
+import type { PackDownloadProgress, PackDownloadSelection } from "./pack-batch";
+import { encodeSample } from "./sample-export";
 import { SpliceSample, SpliceSamplePack, createSearchRequest } from "./splice/api";
 import { SpliceAudioDecoder } from "./splice/decoder";
 import { searchAssets } from "./splice/request";
