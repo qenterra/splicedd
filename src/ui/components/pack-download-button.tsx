@@ -53,7 +53,7 @@ export default function PackDownloadButton({ pack, compact = false }: { pack: Sp
 
   return (
     <Popover isOpen={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="secondary" isDisabled={!IN_TAURI} className={compact ? "w-full" : "shrink-0"}
+      <Button size="sm" variant="secondary" isDisabled={!IN_TAURI} className={`h-9 rounded-lg px-3 gap-2 justify-center ${compact ? "w-full min-w-0" : "shrink-0"}`}
         aria-label={`${t("Download options")}: ${pack.name}`}>
         {downloaded ? <Check className="size-4" /> : <Download className="size-4" />}
         {t(downloaded ? "Downloaded" : pending?.status == "paused" ? "Paused" : pending ? "Queued" : "Download")}

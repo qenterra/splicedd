@@ -1,5 +1,7 @@
+import Hint from "./hint";
+import PackTooltip from "./pack-tooltip";
 import { friendlyDownloadError, isRussian, t } from "../../i18n";
-import { Chip, ProgressCircle, ProgressCircleFillCircle, ProgressCircleTrack, ProgressCircleTrackCircle, Tooltip, TooltipContent, TooltipTrigger, toast } from "@heroui/react";
+import { Chip, ProgressCircle, ProgressCircleFillCircle, ProgressCircleTrack, ProgressCircleTrackCircle, toast } from "@heroui/react";
 import { Clock, Download, Metronome, Music2, Play, Square } from "lucide-react";
 
 import { fetch } from "@tauri-apps/plugin-http";
@@ -24,6 +26,7 @@ import SampleContextMenu, { ContextMenuPosition, isContextMenuPress } from "./sa
 import Waveform from "./waveform";
 import FavoriteButton from "./favorite-button";
 import { enqueueSample } from "../../download-queue";
+import CollectionButton from "./collection-button";
 
 const log = createLogger("sample");
 
@@ -75,11 +78,13 @@ export type PackClickHandler = (pack: SpliceSamplePack) => void;
  * Provides a view describing a Splice sample.
  */
 export default function SampleListEntry(
-  { sample, playback, onTagClick, onPackClick }: {
+  { sample, playback, onTagClick, onPackClick, selected, onSelect }: {
     sample: SpliceSample,
     playback: PlaybackController,
     onTagClick: TagClickHandler,
-    onPackClick: PackClickHandler
+    onPackClick: PackClickHandler,
+    selected?: boolean,
+    onSelect?: (selected: boolean) => void
   }
 ) {
   // Whether we're preparing the sample to be played, dragged, or saved, respectively.
@@ -634,7 +639,7 @@ export default function SampleListEntry(
    */
   function preventAutoscroll(ev: React.MouseEvent) {
     // Controls can't be dragged, and have to be able to receive focus.
-    if (ev.button != 0 || isContextMenuPress(ev) || (ev.target as Element).closest("button, [tabindex]"))
+    if (ev.button != 0 || isContextMenuPress(ev) || (ev.target as Element).closest("button, input, select, textarea, [tabindex]"))
       return;
 
     ev.preventDefault();
@@ -687,8 +692,8 @@ export default function SampleListEntry(
       const dir = await dirname(path);
       const fileName = await basename(path);
 
-      // The dialog couldn't have asked about overwriting a file with a different name.
-      if (!hasExtension && await checkFileExists(dir, fileName)) {
+      // Existing files are never replaced, even if the save dialog offers to overwrite.
+      if (await checkFileExists(dir, fileName)) {
         span.end("file already exists", { path }, "warn");
         toast.danger(t("Couldn't download this sample"), {
           description: isRussian() ? `Файл ${fileName} уже существует. Выберите другое имя.` : `${fileName} already exists in that folder. Please choose another name.`
@@ -734,41 +739,19 @@ export default function SampleListEntry(
       />}
 
     <div onMouseOver={startFetching} onMouseDown={preventAutoscroll} onContextMenu={handleContextMenu}
-      className={`library-row group flex w-full px-3 py-2 gap-3 lg:gap-6 transition-colors
+      className={`library-row group flex w-full px-3 py-3 gap-3 lg:gap-4 transition-colors
                     items-center hover:bg-surface-secondary cursor-grab select-none`}
     >
       { /* when loading, set the cursor for everything to a waiting icon */}
       {fgLoading && <style> {`* { cursor: wait }`} </style>}
 
+      {onSelect && <input type="checkbox" checked={!!selected} onChange={event => onSelect(event.target.checked)}
+        data-draggable="false" aria-label={`${t("Select sound")}: ${sample.name}`} className="size-4 shrink-0 cursor-pointer accent-current" />}
       { /* pack cover + play/stop control */}
       <div className="flex items-center gap-3 shrink-0">
         {pack == null
           ? <img src={packCover} alt="" width={36} height={36} className="rounded-sm object-cover" draggable={false} />
-          : <Tooltip>
-            <TooltipTrigger>
-              <button
-                type="button"
-                onClick={() => onPackClick(pack)}
-                aria-label={`${t("Show samples from")}: ${pack.name}`}
-                data-draggable="false"
-                className="cursor-pointer"
-              >
-                <img
-                  src={packCover} alt={pack.name}
-                  width={36} height={36}
-                  className="rounded-sm object-cover"
-                  draggable={false}
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <div className="flex flex-col gap-2 p-3 max-w-40">
-                <img src={packCover} alt={pack.name} width={128} height={128} className="rounded-lg" />
-                <span className="text-sm font-medium">{pack.name}</span>
-                <span className="text-xs text-muted text-balance">{t("Click to show samples from this pack")}</span>
-              </div>
-            </TooltipContent>
-          </Tooltip>}
+          : <PackTooltip name={pack.name} cover={packCover} onOpen={() => onPackClick(pack)} />}
 
         <button
           type="button"
@@ -798,7 +781,7 @@ export default function SampleListEntry(
       </div>
 
       { /* sample name + tags */}
-      <div className="flex-1 min-w-0 space-y-1" onMouseDown={handleDrag}>
+      <div className="flex-1 min-w-0 space-y-1.5" onMouseDown={handleDrag}>
         <div className="flex items-baseline gap-2 min-w-0">
           <span className="truncate">{sample.name.split("/").pop()}</span>
           <span className="text-sm text-muted shrink-0">
@@ -823,16 +806,16 @@ export default function SampleListEntry(
           src={waveformUrl}
           progress={progress}
           onSeek={handleSeek}
-          className="hidden xl:block w-40 h-10 shrink-0"
+          className="hidden 2xl:block w-40 h-10 shrink-0"
         />}
 
       { /* other metadata */}
-      <div className="hidden md:grid grid-cols-3 gap-2 w-48 lg:w-64 shrink-0 text-sm text-muted tabular-nums"
+      <div className="hidden xl:grid grid-cols-[minmax(5.5rem,1.2fr)_minmax(4.5rem,1fr)_minmax(5.5rem,1fr)] gap-3 w-72 shrink-0 text-sm text-muted tabular-nums"
         onMouseDown={handleDrag}
       >
         <div className="flex items-center gap-1.5 whitespace-nowrap" title={t("Key")}>
           <Music2 className="size-4 shrink-0" />
-          <span>
+          <span className="truncate">
             {sample.key != null
               ? `${sample.key.toUpperCase()}${getChordTypeDisplay(sample.chord_type)}`
               : "—"}
@@ -850,12 +833,12 @@ export default function SampleListEntry(
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <button type="button" data-draggable="false" disabled={!IN_TAURI} onClick={() => void queueSample()}
-          aria-label={`${t("Add to downloads")}: ${sample.name}`} title={t("Add to downloads")}
+        <Hint label={t("Add to downloads")}><button type="button" data-draggable="false" disabled={!IN_TAURI} onClick={() => void queueSample()}
+          aria-label={`${t("Add to downloads")}: ${sample.name}`}
           className="sample-action flex size-9 items-center justify-center rounded-full cursor-pointer text-muted hover:bg-surface-tertiary disabled:opacity-40">
           <Download className="size-4" />
-        </button>
-        <FavoriteButton kind="sample" item={sample} />
+        </button></Hint>
+        <FavoriteButton kind="sample" item={sample} /><CollectionButton kind="samples" items={[sample]} />
       </div>
     </div>
   </>);

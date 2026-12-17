@@ -1,3 +1,4 @@
+import Hint from "./hint";
 import { t } from "../../i18n";
 import { Heart } from "lucide-react";
 import { toast } from "@heroui/react";
@@ -17,10 +18,10 @@ export default function FavoriteButton(props: Props) {
       toast.danger(t("Couldn't save favorites"), { description: t("Please try again.") });
     }
   }
-  return <button type="button" data-draggable="false" aria-pressed={selected}
+  return <Hint label={t(selected ? "Remove from favorites" : "Add to favorites")}><button type="button" data-draggable="false" aria-pressed={selected}
     aria-label={`${t(selected ? "Remove from favorites" : "Add to favorites")}: ${props.item.name}`}
-    title={t(selected ? "Remove from favorites" : "Add to favorites")} onClick={() => void toggle()}
+    onClick={() => void toggle()}
     className={`sample-action flex size-9 items-center justify-center rounded-full cursor-pointer hover:bg-surface-tertiary ${selected ? "text-accent" : "text-muted"}`}>
     <Heart className="size-4" fill={selected ? "currentColor" : "none"} />
-  </button>;
+  </button></Hint>;
 }

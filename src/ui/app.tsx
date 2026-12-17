@@ -1,12 +1,16 @@
 import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 
-import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle, Button, ListBox, ListBoxItem, ListBoxItemIndicator, ProgressCircle, ProgressCircleFillCircle, ProgressCircleTrack, ProgressCircleTrackCircle } from "@heroui/react";
+import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle, Button, toast, ListBox, ListBoxItem, ListBoxItemIndicator, ProgressCircle, ProgressCircleFillCircle, ProgressCircleTrack, ProgressCircleTrackCircle } from "@heroui/react";
 import { InputGroup, InputGroupInput, InputGroupPrefix, InputGroupSuffix, Popover, PopoverContent, PopoverDialog, Select, SelectIndicator, SelectPopover, SelectTrigger, SelectValue } from "@heroui/react";
-import { ArrowUpDown, ChevronDown, Disc3, Guitar, Layers, Metronome, MoveRight, Music2, Repeat, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, ChevronDown, Disc3, Guitar, Layers, Metronome, MoveRight, Music2, Repeat, Search, X } from "lucide-react";
 import { cfg } from "../config";
-import { initializeDownloadQueue } from "../download-queue";
-import { SpliceSamplePack } from "../splice/api";
+import { enqueueSample, initializeDownloadQueue } from "../download-queue";
+import { createPackSearchRequest, SpliceSample, SpliceSamplePack, type SplicePackSearchResult } from "../splice/api";
+import { searchAssets } from "../splice/request";
 import { SpliceSampleType, SpliceSortBy, SpliceTag } from "../splice/entities";
 
 import SampleListEntry from "./components/sample-list-entry";
@@ -20,11 +24,16 @@ import PackList from "./components/pack-list";
 import PackDownloadButton from "./components/pack-download-button";
 import DownloadsPage from "./components/downloads-page";
 import FavoritesPage from "./components/favorites-page";
+import CollectionsPage from "./components/collections-page";
+import CollectionButton from "./components/collection-button";
+import ProviderPage from "./components/provider-page";
+import { initializeCollections } from "../collections";
+import { IN_TAURI } from "../native";
 import FavoriteButton from "./components/favorite-button";
 import { initializeFavorites } from "../favorites";
 import { useLanguage } from "../i18n";
 import ResultPagination from "./components/result-pagination";
-import StatusMessage from "./components/status-message";
+import StatusMessage, { LoadingState } from "./components/status-message";
 import TagPills from "./components/tag-pills";
 import { usePackSearch } from "./pack-search";
 import { useSampleSearch } from "./sample-search";
@@ -37,11 +46,19 @@ const log = createLogger("app");
 
 function App() {
   useLanguage();
+  const navigationVersion = useRef(0);
   const [mode, setMode] = useState<BrowsingMode>(() => cfg().configured ? "samples" : "settings");
   const packSearch = usePackSearch(mode == "packs");
 
   const search = useSampleSearch();
   const { sortBy, sampleType, bpmType, bpm, instruments, genres, tags, musicKey, chordType, pack: packFilter } = search.params;
+
+  const [scopedQuery, setScopedQuery] = useState("");
+  const [selectedSamples, setSelectedSamples] = useState<Record<string, SpliceSample>>({});
+  const [bulkPending, setBulkPending] = useState(false);
+  const [packDetails, setPackDetails] = useState<SpliceSamplePack | null>(null);
+  const [provider, setProvider] = useState<{ uuid: string, name: string } | null>(null);
+  const [providerOrigin, setProviderOrigin] = useState<BrowsingMode>("packs");
 
   const [bpmOpen, setBpmOpen] = useState(false);
 
@@ -49,11 +66,23 @@ function App() {
 
   // Where the pack that's being filtered by was picked, which is where the user is taken back to afterwards.
   const [packOrigin, setPackOrigin] = useState<BrowsingMode>("samples");
+  const previousSearch = useRef<typeof search.params | null>(null);
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
+  useEffect(() => {
+    setPackDetails(null);
+    if (mode != "pack" || !packFilter || (packFilter.description && packFilter.provider_uuid && packFilter.main_genre)) return;
+    let alive = true;
+    searchAssets<SplicePackSearchResult>(createPackSearchRequest(packFilter.name), log.span("pack details", { uuid: packFilter.uuid }))
+      .then(result => { if (alive) setPackDetails(result.items.find(item => item.uuid == packFilter.uuid) ?? null); })
+      .catch(error => log.warn("could not refresh pack details", { error }));
+    return () => { alive = false; };
+  }, [mode, packFilter?.uuid]);
+
   useEffect(() => { void initializeDownloadQueue(); }, []);
   useEffect(() => { void initializeFavorites().catch(err => log.error("couldn't load favorites", { err })); }, []);
+  useEffect(() => { void initializeCollections().catch(err => log.error("couldn't load collections", { err })); }, []);
 
   // Drags silently fail when the sample folder doesn't exist (e.g. it was deleted,
   // or lives on a drive that's been unplugged), so warn about it up front.
@@ -111,7 +140,12 @@ function App() {
   }, [playback, search.results]);
 
   function changeMode(newMode: BrowsingMode) {
+    navigationVersion.current++;
     playback.stop(); // the sample that's playing is about to be hidden
+    if ((mode == "pack" || mode == "provider") && newMode != "pack" && newMode != "provider" && previousSearch.current) {
+      search.refine(previousSearch.current);
+      previousSearch.current = null;
+    }
     setMode(newMode);
   }
 
@@ -133,7 +167,8 @@ function App() {
       return;
     }
 
-    search.setQuery(ev.target.value);
+    if (mode == "favorites" || mode == "collections") setScopedQuery(ev.target.value);
+    else search.setQuery(ev.target.value);
   }
 
   function handleSearchKeyDown(ev: React.KeyboardEvent<HTMLInputElement>) {
@@ -143,7 +178,7 @@ function App() {
     if (mode == "packs") {
       packSearch.submit();
     }
-    else {
+    else if (mode == "samples") {
       search.submit();
     }
   }
@@ -165,38 +200,51 @@ function App() {
   }
 
   function handlePackClick(pack: SpliceSamplePack) {
-    if (packFilter?.uuid == pack.uuid) {
-      return;
-    }
-
-    search.refine({ pack });
-    setPackOrigin("samples");
+    if (mode == "pack" && packFilter?.uuid == pack.uuid) return;
+    openPack(pack);
   }
 
-  function clearPackFilter() {
-    search.refine({ pack: null });
-    changeMode(packOrigin);
-  }
-
-  /**
-   * Shows all samples from a pack picked from the list of packs. Whatever was searched for beforehand
-   * is unrelated to the pack, and would most likely hide everything that's in it.
-   */
   function openPack(pack: SpliceSamplePack) {
+    if (mode != "pack" && !previousSearch.current) previousSearch.current = search.params;
     search.refine({
-      query: "",
-      tags: [],
-      instruments: [],
-      genres: [],
-      musicKey: null,
-      chordType: null,
-      bpm: undefined,
-      sampleType: "any",
-      pack
+      query: "", tags: [], instruments: [], genres: [], musicKey: null,
+      chordType: null, bpm: undefined, sampleType: "any", pack
     });
+    if (mode != "pack") setPackOrigin(mode);
+    changeMode("pack");
+  }
 
-    setPackOrigin(mode == "favorites" ? "favorites" : "packs");
-    changeMode("samples");
+  async function openProvider(pack: SpliceSamplePack) {
+    if (!pack.provider?.name) return;
+    const version = navigationVersion.current;
+    let details = pack;
+    if (!details.provider_uuid) {
+      try {
+        const result = await searchAssets<SplicePackSearchResult>(createPackSearchRequest(pack.name), log.span("resolve creator", { uuid: pack.uuid }));
+        details = result.items.find(item => item.uuid == pack.uuid) ?? pack;
+      } catch (error) { log.warn("could not find creator", { error }); }
+    }
+    if (version != navigationVersion.current) return;
+    if (!details.provider_uuid) { toast.danger(t("Couldn't open this creator.")); return; }
+    if (mode != "provider") setProviderOrigin(mode);
+    setProvider({ uuid: details.provider_uuid, name: pack.provider.name });
+    changeMode("provider");
+  }
+
+  async function queueSelected() {
+    setBulkPending(true);
+    const completed: string[] = [];
+    try {
+      for (const sample of Object.values(selectedSamples)) {
+        await enqueueSample(sample);
+        completed.push(sample.uuid);
+      }
+      setSelectedSamples(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !completed.includes(id))));
+      toast.success(t("Selected sounds added to downloads"));
+    } catch (error) {
+      setSelectedSamples(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !completed.includes(id))));
+      toast.danger(t("Couldn't add all selected sounds"), { description: error instanceof Error ? t(error.message) : t("Please try again.") });
+    } finally { setBulkPending(false); }
   }
 
   // When there's nothing to display, this needs to be around for the user to be able to leave the page.
@@ -215,27 +263,27 @@ function App() {
       <div className="flex flex-col gap-2 flex-1 min-w-0 min-h-0">
       <div className="flex gap-2 min-h-10">
 
-        {(mode == "samples" || mode == "packs") && <InputGroup className="flex-1">
+        {(mode == "samples" || mode == "packs" || mode == "favorites" || mode == "collections") && <InputGroup className="flex-1">
           <InputGroupPrefix>
             <Search className="size-5" />
           </InputGroupPrefix>
           <InputGroupInput
             type="text"
-            aria-label={mode == "packs" ? t("Search packs") : t("Search sounds")}
-            placeholder={mode == "packs" ? t("Search packs...") : t("Search sounds...")}
-            value={mode == "packs" ? packSearch.query : search.query}
+            aria-label={mode == "packs" ? t("Search packs") : mode == "favorites" ? t("Search favorites") : mode == "collections" ? t("Search collections") : t("Search sounds")}
+            placeholder={mode == "packs" ? t("Search packs...") : mode == "favorites" ? t("Search favorites...") : mode == "collections" ? t("Search collections...") : t("Search sounds...")}
+            value={mode == "packs" ? packSearch.query : mode == "favorites" || mode == "collections" ? scopedQuery : search.query}
             onKeyDown={handleSearchKeyDown}
             onChange={handleSearchInput}
           />
-          {(mode == "packs" ? packSearch.query : search.query) != "" &&
+          {(mode == "packs" ? packSearch.query : mode == "favorites" || mode == "collections" ? scopedQuery : search.query) != "" &&
             <InputGroupSuffix>
               <button type="button" aria-label={t("Clear search")} title={t("Clear search")}
-                onClick={() => mode == "packs" ? packSearch.clearQuery() : search.clearQuery()}
+                onClick={() => mode == "packs" ? packSearch.clearQuery() : mode == "favorites" || mode == "collections" ? setScopedQuery("") : search.clearQuery()}
                 className="p-1 rounded-full cursor-pointer text-muted hover:text-foreground hover:bg-surface-tertiary">
                 <X className="size-4" />
               </button>
             </InputGroupSuffix>}
-          { (mode == "packs" ? packSearch.loading : search.loading) &&
+          { (mode == "packs" ? packSearch.loading : mode == "samples" && search.loading) &&
             <InputGroupSuffix>
               <ProgressCircle aria-label={t("Loading results...")} isIndeterminate className="size-5">
                 <ProgressCircleTrack>
@@ -268,11 +316,11 @@ function App() {
           </SelectPopover>
         </Select>}
 
-        {(mode == "downloads" || mode == "favorites" || mode == "settings") && <div className="flex-1" />}
+        {(mode == "downloads" || mode == "provider" || mode == "pack" || mode == "settings") && <div className="flex-1" />}
       </div>
 
       { /* The results of both modes are kept around, so that switching back and forth doesn't lose them. */ }
-      <div className={mode == "samples" ? "contents" : "hidden"}>
+      <div className={mode == "samples" || mode == "favorites" || mode == "collections" ? "contents" : "hidden"}>
         <div className="flex gap-2">
           <Select aria-label={t("Instruments")}
             selectionMode="multiple"
@@ -319,7 +367,7 @@ function App() {
               <Music2 className="size-4 shrink-0 text-muted" />
               <span className="flex-1 truncate text-left">
                 {
-                  (musicKey == null && chordType == null) ? "Key"
+                  (musicKey == null && chordType == null) ? t("Key")
                     : `${musicKey ?? ""}${chordType == null ? "" : ` ${t(chordType == "major" ? "Major" : "Minor")}`}`
                 }
               </span>
@@ -327,7 +375,7 @@ function App() {
             </Button>
 
             <PopoverContent placement="bottom">
-              <PopoverDialog className="flex p-6">
+              <PopoverDialog className="flex p-4">
                 <KeyScaleSelection
                   onChordSet={chordType => search.refine({ chordType })}
                   onKeySet={musicKey => search.refine({ musicKey })}
@@ -353,7 +401,7 @@ function App() {
             </Button>
 
             <PopoverContent placement="bottom">
-              <PopoverDialog className="p-6">
+              <PopoverDialog className="p-4">
                 <BpmSelection
                   bpmType={bpmType}
                   bpm={bpm}
@@ -404,37 +452,7 @@ function App() {
           <TagPills tags={search.options.tags} selected={tags} onToggle={toggleTag} expandLabel={t("Show all tags")} collapseLabel={t("Show fewer tags")} />
         }
 
-        { /* Active pack filter banner; visually distinct from the tag pills so
-             it's obvious results are narrowed down to a single pack. */ }
-        { packFilter != null &&
-          <div className="library-row flex items-center gap-3 px-3 py-2 bg-surface shadow-md">
-            <img
-              src={packFilter.files.find(x => x.asset_file_type_slug == "cover_image")?.url ?? "img/missing-cover.png"}
-              alt="" width={36} height={36}
-              className="rounded-sm object-cover shrink-0"
-              draggable={false}
-            />
 
-            <div className="flex-1 min-w-0 flex flex-col">
-              <span className="text-xs text-muted">
-                {t("Filtering by pack")}</span>
-              <span className="truncate font-medium">{packFilter.name}</span>
-            </div>
-
-            <PackDownloadButton pack={packFilter} />
-            <FavoriteButton kind="pack" item={packFilter} />
-
-            <button
-              type="button"
-              aria-label={packOrigin == "packs" ? t("Go back to packs") : `${t("Stop filtering by")} ${packFilter.name}`}
-              onClick={clearPackFilter}
-              className="flex items-center justify-center w-8 h-8 rounded-full shrink-0
-                         cursor-pointer transition-colors hover:bg-surface-tertiary"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        }
       </div>
 
       { sampleDirMissing && mode != "settings" &&
@@ -449,7 +467,19 @@ function App() {
         </Alert>
       }
 
-      <div className={mode == "samples" ? "contents" : "hidden"}>
+      <div className={mode == "samples" || mode == "pack" ? "contents" : "hidden"}>
+        {mode == "pack" && packFilter && <div className="library-panel mt-2 bg-surface p-6">
+          <button type="button" className="flex items-center gap-2 text-sm text-muted hover:text-foreground cursor-pointer mb-4" onClick={() => changeMode(packOrigin)}><ArrowLeft className="size-4" />{t("Back")}</button>
+          <div className="flex flex-wrap gap-4 items-start">
+            <img src={packFilter.files.find(x => x.asset_file_type_slug == "cover_image")?.url ?? "img/missing-cover.png"} alt="" className="size-24 rounded-lg object-cover bg-surface-tertiary shrink-0" />
+            <div className="min-w-[min(100%,16rem)] flex-1"><h1 className="text-lg font-semibold leading-snug break-words">{packFilter.name}</h1>
+              {packFilter.provider?.name && <button type="button" className="mt-1 block text-sm leading-5 text-muted hover:text-foreground cursor-pointer" onClick={() => void openProvider(packDetails ?? packFilter)}>{packFilter.provider.name}</button>}
+              {(packFilter.main_genre || packDetails?.main_genre) && <div className="mt-2"><span className="genre-pill">{packFilter.main_genre || packDetails?.main_genre}</span></div>}
+            </div>
+            <div className="flex items-center gap-1 shrink-0 ml-auto"><PackDownloadButton pack={packFilter} /><FavoriteButton kind="pack" item={packFilter} /><CollectionButton kind="packs" items={[packFilter]} /></div>
+          </div>
+          {(packFilter.description || packDetails?.description) && <div className="mt-4 max-h-32 overflow-y-auto text-sm leading-6 text-muted"><ReactMarkdown rehypePlugins={[rehypeRaw, rehypeSanitize]}>{packFilter.description || packDetails?.description || ""}</ReactMarkdown></div>}
+        </div>}
         {
           search.error != null
           ? <>
@@ -457,7 +487,7 @@ function App() {
               { search.params.page > 1 && pagination }
             </>
           : search.results == null
-          ? <StatusMessage>{t("Looking for samples...")}</StatusMessage>
+          ? <LoadingState>{t("Looking for samples...")}</LoadingState>
           : search.results.length == 0
           ? <>
               <StatusMessage>{t("Couldn't find anything. Try changing your query and filters.")}</StatusMessage>
@@ -469,8 +499,17 @@ function App() {
                 <div className={`flex-1 flex flex-col transition-opacity duration-150
                                 ${search.loading ? "opacity-50 pointer-events-none" : ""}`}
                 >
+                <div className="flex items-center gap-3 px-3 py-2 text-sm text-muted flex-wrap">
+                  <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={search.results.every(x => !!selectedSamples[x.uuid])}
+                    onChange={event => { const checked = event.currentTarget.checked; setSelectedSamples(previous => { const next = { ...previous }; for (const item of search.results ?? []) { if (checked) next[item.uuid] = item; else delete next[item.uuid]; } return next; }); }} />{t("Select page")}</label>
+                  <span>{t("Selected")} · {Object.keys(selectedSamples).length}</span>
+                  {Object.keys(selectedSamples).length > 0 && <><button type="button" disabled={!IN_TAURI || bulkPending} onClick={() => void queueSelected()} className="px-3 py-1 rounded-lg bg-surface-secondary hover:bg-surface-tertiary cursor-pointer disabled:opacity-50">{t("Download selected")}</button>
+                    <CollectionButton kind="samples" items={Object.values(selectedSamples)} />
+                    <button type="button" onClick={() => setSelectedSamples({})} className="hover:text-foreground cursor-pointer">{t("Clear selection")}</button></>}
+                </div>
                 { search.results.map(
-                  x => <SampleListEntry key={x.uuid} sample={x} onTagClick={handleTagClick} onPackClick={handlePackClick} playback={playback}/>
+                  x => <SampleListEntry key={x.uuid} sample={x} onTagClick={handleTagClick} onPackClick={handlePackClick} playback={playback} selected={!!selectedSamples[x.uuid]}
+                    onSelect={checked => setSelectedSamples(previous => { const next = { ...previous }; if (checked) next[x.uuid] = x; else delete next[x.uuid]; return next; })}/>
                 ) }
                 </div>
 
@@ -480,14 +519,16 @@ function App() {
       </div>
 
       <div className={mode == "packs" ? "contents" : "hidden"}>
-        <PackList search={packSearch} onPackOpen={openPack} />
+        <PackList search={packSearch} onPackOpen={openPack} onProviderOpen={openProvider} />
       </div>
 
+      {mode == "provider" && provider && <ProviderPage provider={provider} onBack={() => changeMode(providerOrigin)} onPackOpen={openPack} onProviderOpen={openProvider} />}
+      {mode == "collections" && <CollectionsPage query={scopedQuery} onQueryChange={setScopedQuery} filters={search.params} genres={search.options.genres} playback={playback} onPackOpen={openPack} onProviderOpen={openProvider} onTagClick={tag => { changeMode("samples"); handleTagClick(tag); }} />}
       {mode == "downloads" && <DownloadsPage />}
       {mode == "settings" && <section className="library-panel flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6">
         <div className="max-w-2xl"><SettingsPage onClose={() => changeMode("samples")} /></div>
       </section>}
-      {mode == "favorites" && <FavoritesPage playback={playback} onPackOpen={openPack} onTagClick={tag => {
+      {mode == "favorites" && <FavoritesPage query={scopedQuery} filters={search.params} genres={search.options.genres} playback={playback} onPackOpen={openPack} onProviderOpen={openProvider} onTagClick={tag => {
         changeMode("samples");
         handleTagClick(tag);
       }} />}

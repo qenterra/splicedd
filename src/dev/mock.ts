@@ -47,6 +47,8 @@ function mockPack(i: number): SplicePackSearchResult {
   const pack = PACKS[i] ?? { uuid: `pack-${i + 1}`, name: `Mock Pack Vol. ${i + 1}`, permalink_base_url: "mock" };
   return {
     ...pack,
+    provider_uuid: "00000000-0000-4000-8000-000000000001",
+    description: "<p>A collection of sounds for exploring new ideas.</p>",
     main_genre: GENRES[i % GENRES.length].label,
     provider: { name: "Mock Audio" },
     child_asset_counts: [{ type: "sample", count: 37 * (i + 1) }, { type: "preset", count: 0 }],
@@ -68,7 +70,7 @@ function mockSample(
   return {
     uuid: `sample-${i}`,
     name,
-    tags: opts.tags,
+    tags: opts.tags.map(tag => ({ ...tag, uuid: ({ drums: "instr-0", synth: "instr-1", guitar: "instr-2", vocal: "instr-3", trap: "genre-0", house: "genre-1", "lo-fi": "genre-2", techno: "genre-3" } as Record<string, string>)[tag.label] ?? tag.uuid })),
     files: [
       { name: "waveform", path: "", asset_file_type_slug: "waveform",
         url: mockWaveformUrl(i + 1, opts.category == "oneshot" ? "decay" : "loop") },
@@ -77,6 +79,7 @@ function mockSample(
     parents: {
       items: [{
         uuid: pack.uuid,
+        provider_uuid: "00000000-0000-4000-8000-000000000001",
         name: pack.name,
         provider: { name: "Mock Audio" },
         permalink_base_url: pack.permalink_base_url,
@@ -115,9 +118,10 @@ const SAMPLES: SpliceSample[] = [
     { pack: 1, bpm: 174, key: null, chord: null, duration: 5517, category: "loop", tags: tagsOf("drums", "percussion", "trap") }),
 ];
 
-function mockPackSearch(variables: { query: string, tags: string[], page?: number }): string {
+function mockPackSearch(variables: { query: string, tags: string[], page?: number, provider?: string }): string {
   const items = PACK_RESULTS
     .filter(x => x.name.toLowerCase().includes(variables.query.toLowerCase()))
+    .filter(x => !variables.provider || x.provider_uuid == variables.provider)
     .filter(x => variables.tags.every(tag => GENRES.find(y => y.uuid == tag)?.label == x.main_genre));
 
   const response: SpliceSearchResponse<SplicePackSearchResult> = {
@@ -146,7 +150,17 @@ export function mockSearch(body: string): string {
 
   const items = SAMPLES
     .filter(x => x.name.toLowerCase().includes(query.toLowerCase()))
-    .filter(x => parentUuid == null || x.parents.items[0]?.uuid == parentUuid);
+    .filter(x => parentUuid == null || x.parents.items[0]?.uuid == parentUuid)
+    .filter(x => (payload.variables.tags ?? []).every((id: string) => {
+      const label = GENRES.find(tag => tag.uuid == id)?.label ?? ({"instr-0": "drums", "instr-1": "synth", "instr-2": "guitar", "instr-3": "vocal"} as Record<string, string>)[id];
+      return x.tags.some(tag => tag.uuid == id || (label && tag.label.toLowerCase() == label.toLowerCase()));
+    }))
+    .filter(x => !payload.variables.asset_category_slug || x.asset_category_slug == payload.variables.asset_category_slug)
+    .filter(x => !payload.variables.key || x.key == payload.variables.key)
+    .filter(x => !payload.variables.chord_type || x.chord_type == payload.variables.chord_type)
+    .filter(x => !payload.variables.bpm || x.bpm == Number(payload.variables.bpm))
+    .filter(x => payload.variables.min_bpm == null || (x.bpm != null && x.bpm >= payload.variables.min_bpm))
+    .filter(x => payload.variables.max_bpm == null || (x.bpm != null && x.bpm <= payload.variables.max_bpm));
 
   const response: SpliceSearchResponse = {
     data: {
