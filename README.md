@@ -1,3 +1,12 @@
+<p align="center">
+  <img
+    src="src-tauri/icons/128x128@2x.png"
+    width="128"
+    height="128"
+    alt="Splicedd app icon"
+  >
+</p>
+
 # Splicedd
 
 Splicedd is a desktop client for browsing Splice sounds and saving sample previews for use in music production. This fork adds pack downloads, a download queue, local favorites, export formats, and an English and Russian interface.
