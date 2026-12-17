@@ -91,7 +91,10 @@ export function PackCard({ pack, onOpen, onProviderOpen }: {
       </span>
     </button>
     {pack.provider && (onProviderOpen ? <button type="button" className="text-left truncate text-sm text-muted px-2 hover:text-foreground cursor-pointer" onClick={() => onProviderOpen(pack)}>{pack.provider.name}</button> : <span className="truncate text-sm text-muted px-2">{pack.provider.name}</span>)}
-    <div className="flex items-center gap-1 p-2 mt-auto"><div className="flex-1 min-w-0"><PackDownloadButton pack={pack} compact /></div><FavoriteButton kind="pack" item={pack} /><CollectionButton kind="packs" items={[pack]} /></div>
+    <div className="mt-auto flex flex-wrap items-center gap-1 p-2">
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem]"><PackDownloadButton pack={pack} compact /></div>
+      <div className="ml-auto flex shrink-0 items-center gap-1"><FavoriteButton kind="pack" item={pack} /><CollectionButton kind="packs" items={[pack]} /></div>
+    </div>
     </div>
   );
 }
