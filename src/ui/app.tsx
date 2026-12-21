@@ -37,6 +37,7 @@ import StatusMessage, { LoadingState } from "./components/status-message";
 import TagPills from "./components/tag-pills";
 import { usePackSearch } from "./pack-search";
 import { useSampleSearch } from "./sample-search";
+import { previousPage, rememberPage } from "./navigation-history";
 import { PlaybackController } from "./playback";
 import { checkDirExists } from "../native";
 import { createLogger } from "../log";
@@ -58,14 +59,12 @@ function App() {
   const [bulkPending, setBulkPending] = useState(false);
   const [packDetails, setPackDetails] = useState<SpliceSamplePack | null>(null);
   const [provider, setProvider] = useState<{ uuid: string, name: string } | null>(null);
-  const [providerOrigin, setProviderOrigin] = useState<BrowsingMode>("packs");
+  const history = useRef<{ mode: BrowsingMode, pack: SpliceSamplePack | null, provider: { uuid: string, name: string } | null }[]>([]);
 
   const [bpmOpen, setBpmOpen] = useState(false);
 
   const resultContainer = useRef<HTMLDivElement | null>(null);
 
-  // Where the pack that's being filtered by was picked, which is where the user is taken back to afterwards.
-  const [packOrigin, setPackOrigin] = useState<BrowsingMode>("samples");
   const previousSearch = useRef<typeof search.params | null>(null);
 
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -139,8 +138,9 @@ function App() {
     resultContainer.current?.scrollTo({ top: 0, left: 0 });
   }, [playback, search.results]);
 
-  function changeMode(newMode: BrowsingMode) {
+  function changeMode(newMode: BrowsingMode, keepHistory = false) {
     navigationVersion.current++;
+    if (!keepHistory) history.current = [];
     playback.stop(); // the sample that's playing is about to be hidden
     if ((mode == "pack" || mode == "provider") && newMode != "pack" && newMode != "provider" && previousSearch.current) {
       search.refine(previousSearch.current);
@@ -210,8 +210,8 @@ function App() {
       query: "", tags: [], instruments: [], genres: [], musicKey: null,
       chordType: null, bpm: undefined, sampleType: "any", pack
     });
-    if (mode != "pack") setPackOrigin(mode);
-    changeMode("pack");
+    history.current = rememberPage(history.current, { mode, pack: packFilter, provider });
+    changeMode("pack", true);
   }
 
   async function openProvider(pack: SpliceSamplePack) {
@@ -226,9 +226,18 @@ function App() {
     }
     if (version != navigationVersion.current) return;
     if (!details.provider_uuid) { toast.danger(t("Couldn't open this creator.")); return; }
-    if (mode != "provider") setProviderOrigin(mode);
+    history.current = rememberPage(history.current, { mode, pack: packFilter, provider });
     setProvider({ uuid: details.provider_uuid, name: pack.provider.name });
-    changeMode("provider");
+    changeMode("provider", true);
+  }
+
+  function goBack() {
+    const result = previousPage(history.current);
+    history.current = result.history;
+    if (!result.page) { changeMode("packs"); return; }
+    if (result.page.mode == "pack" && result.page.pack) search.refine({ pack: result.page.pack });
+    if (result.page.mode == "provider") setProvider(result.page.provider);
+    changeMode(result.page.mode, true);
   }
 
   async function queueSelected() {
@@ -469,7 +478,7 @@ function App() {
 
       <div className={mode == "samples" || mode == "pack" ? "contents" : "hidden"}>
         {mode == "pack" && packFilter && <div className="library-panel mt-2 bg-surface p-6">
-          <button type="button" className="flex items-center gap-2 text-sm text-muted hover:text-foreground cursor-pointer mb-4" onClick={() => changeMode(packOrigin)}><ArrowLeft className="size-4" />{t("Back")}</button>
+          <button type="button" className="flex items-center gap-2 text-sm text-muted hover:text-foreground cursor-pointer mb-4" onClick={goBack}><ArrowLeft className="size-4" />{t("Back")}</button>
           <div className="flex flex-wrap gap-4 items-start">
             <img src={packFilter.files.find(x => x.asset_file_type_slug == "cover_image")?.url ?? "img/missing-cover.png"} alt="" className="size-24 rounded-lg object-cover bg-surface-tertiary shrink-0" />
             <div className="min-w-[min(100%,16rem)] flex-1"><h1 className="text-lg font-semibold leading-snug break-words">{packFilter.name}</h1>
@@ -522,7 +531,7 @@ function App() {
         <PackList search={packSearch} onPackOpen={openPack} onProviderOpen={openProvider} />
       </div>
 
-      {mode == "provider" && provider && <ProviderPage provider={provider} onBack={() => changeMode(providerOrigin)} onPackOpen={openPack} onProviderOpen={openProvider} />}
+      {mode == "provider" && provider && <ProviderPage provider={provider} onBack={goBack} onPackOpen={openPack} onProviderOpen={openProvider} />}
       {mode == "collections" && <CollectionsPage query={scopedQuery} onQueryChange={setScopedQuery} filters={search.params} genres={search.options.genres} playback={playback} onPackOpen={openPack} onProviderOpen={openProvider} onTagClick={tag => { changeMode("samples"); handleTagClick(tag); }} />}
       {mode == "downloads" && <DownloadsPage />}
       {mode == "settings" && <section className="library-panel flex-1 min-h-0 mt-2 overflow-y-auto scrollbar-thin shadow-md bg-surface p-6">

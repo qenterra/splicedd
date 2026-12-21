@@ -12,7 +12,7 @@
 
 ### Changed
 
-- Save audio through temporary files without overwriting an existing file.
+- Save audio without overwriting existing files, including on volumes that do not support hard links. On filesystems without exclusive rename, a sudden power loss can leave an incomplete file.
 - Choose the initial interface language from system preferences, while keeping a manual language choice.
 - Refine the layout, copy, search controls, tooltips, empty states, and loading placeholders.
 

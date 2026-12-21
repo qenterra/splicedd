@@ -7,6 +7,7 @@ import { searchAssets } from "../../splice/request";
 import ResultPagination from "./result-pagination";
 import StatusMessage, { LoadingState } from "./status-message";
 import { PackCard } from "./pack-list";
+import { hasSamples } from "../pack-filter";
 
 const log = createLogger("provider");
 export default function ProviderPage({ provider, onBack, onPackOpen, onProviderOpen }: {
@@ -21,7 +22,7 @@ export default function ProviderPage({ provider, onBack, onPackOpen, onProviderO
     let alive = true; setResult(null); setError(false);
     const payload = createPackSearchRequest(""); payload.variables.provider = provider.uuid; payload.variables.page = page;
     searchAssets<SplicePackSearchResult>(payload, log.span("search", { provider: provider.uuid, page }))
-      .then(data => { if (alive) setResult({ packs: data.items.filter(x => x.provider_uuid == provider.uuid), total: Math.min(MAX_PACK_PAGE, data.pagination_metadata.totalPages), limited: data.pagination_metadata.totalPages > MAX_PACK_PAGE }); })
+      .then(data => { if (alive) setResult({ packs: data.items.filter(x => x.provider_uuid == provider.uuid && hasSamples(x)), total: Math.min(MAX_PACK_PAGE, data.pagination_metadata.totalPages), limited: data.pagination_metadata.totalPages > MAX_PACK_PAGE }); })
       .catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
   }, [provider.uuid, page]);
