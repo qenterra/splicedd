@@ -34,11 +34,11 @@ Screenshots show the current interface with the application's synthetic browser-
 
 ## Status
 
-Splicedd 2.5.0 is the current public release.
+Splicedd 2.5.1 is the current public release.
 
 ## Requirements
 
-Splicedd 2.5.0 is available for Apple silicon Macs running macOS 11 or later as a [disk image](https://github.com/qenterra/splicedd/releases/latest). Windows and Linux release builds are not provided. Internet access is needed to browse and retrieve previews. The application does not require a Splice sign-in.
+Splicedd 2.5.1 is available for Apple silicon Macs running macOS 11 or later as a [disk image](https://github.com/qenterra/splicedd/releases/latest). Windows and Linux release builds are not provided. Internet access is needed to browse and retrieve previews. The application does not require a Splice sign-in.
 
 The macOS build is ad hoc signed and is not notarized. macOS may block its first launch; review the warning and use **System Settings → Privacy & Security → Open Anyway** if you choose to run it. Compatibility with every DAW and operating-system configuration has not been verified.
 
@@ -80,7 +80,7 @@ The desktop application uses React, TypeScript, Rust, and Tauri. See [Developmen
 
 - Splice service behavior can change independently of this project.
 - MP3 previews are lossy; WAV, FLAC, and WavPack exports are not original source masters.
-- The 2.5.0 release has not been verified against a live Splice session or a DAW in every supported environment.
+- The 2.5.1 release has not been verified against a live Splice session or a DAW in every supported environment.
 - Update notifications open the release page; there is no automatic installer.
 
 ## Support

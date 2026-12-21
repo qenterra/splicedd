@@ -209,11 +209,21 @@ export async function removeQueued(id: string) {
   await persist();
 }
 
-/** Pauses upcoming jobs; the currently active file may finish first. */
+/** Pauses or resumes all active and queued jobs. Saved files remain on disk. */
 export async function setQueuePaused(paused: boolean) {
   await initializeDownloadQueue();
   queuePaused = paused;
-  publish([...jobs]);
+  if (paused) {
+    resumeWhenStopped.clear();
+    publish(jobs.map(job => ["queued", "downloading"].includes(job.status) ? { ...job, status: "paused" } : job));
+    for (const entry of active.values()) entry.controller.abort();
+  } else {
+    publish(jobs.map(job => {
+      if (job.status != "paused") return job;
+      if (active.has(job.id)) { resumeWhenStopped.add(job.id); return job; }
+      return { ...job, status: "queued", progress: null };
+    }));
+  }
   await persist();
   if (!paused) void drain();
 }

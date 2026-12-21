@@ -3,12 +3,12 @@
   "files": [
     {
       "path": "src-tauri/Cargo.toml",
-      "sha256": "45ac842fc939e0c80af3c322bd7d7d227851feb56e1896d10b329d7bf194f07b",
+      "sha256": "db1a6caa0401b7e60c493fff6e3157343c24e404ee14a0720af1862920c5eb9b",
       "bytes": 964
     },
     {
       "path": "src-tauri/Cargo.lock",
-      "sha256": "3b52cf3225c06d853263cc98ba83cd1a3ab97647dbb7bc8a10036abd50535d0e",
+      "sha256": "eff46495f4403b5c0115cfacecf54a86b04a16166d6597b911d17a807f08e3d8",
       "bytes": 136658
     }
   ]

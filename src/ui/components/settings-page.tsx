@@ -102,7 +102,7 @@ export default function SettingsPage({ onClose }: { onClose: () => void }) {
             </Select>
           } />
           <SettingRow
-            title={t("Sample folder")}
+            title={t("Save location")}
             description={t("Individual samples and packs are saved here. Drags into your DAW read from this folder.")}
           >
             <div className="flex gap-2 mt-3">
@@ -112,8 +112,8 @@ export default function SettingsPage({ onClose }: { onClose: () => void }) {
                 </InputGroupPrefix>
                 <InputGroupInput
                   type="text" required
-                  aria-label={t("Sample folder")}
-                  placeholder={t("Choose a folder for samples")}
+                  aria-label={t("Save location")}
+                  placeholder={t("Choose where to save files")}
                   value={ cfg().sampleDir }
                   onChange={ x => mutateCfgSync(x.target.value, sampleDir) }
                 />

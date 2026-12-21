@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hasSamples } from "./pack-filter";
 
 import { MAX_PACK_PAGE, SplicePackSearchResult, createPackSearchRequest, createRandomSeed } from "../splice/api";
 import { SpliceSortBy, SpliceTag } from "../splice/entities";
@@ -40,7 +41,7 @@ async function searchPacks({ query, sortBy, genres, page, seed }: PackSearchPara
 
   return {
     // Some packs consist solely of presets, which we don't support.
-    packs: data.items.filter(x => getSampleCount(x) !== 0),
+    packs: data.items.filter(hasSamples),
 
     genres: data.tag_summary
       .filter(x => x.tag.taxonomy.name == "Genre")
@@ -49,11 +50,6 @@ async function searchPacks({ query, sortBy, genres, page, seed }: PackSearchPara
 
     totalPages: Math.min(data.pagination_metadata.totalPages, MAX_PACK_PAGE)
   };
-}
-
-/** Returns the number of samples in the given pack, or `null` if it's unknown. */
-function getSampleCount(pack: SplicePackSearchResult) {
-  return pack.child_asset_counts.find(x => x.type == "sample")?.count ?? null;
 }
 
 /**

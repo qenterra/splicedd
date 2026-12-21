@@ -1,7 +1,10 @@
 use std::borrow::Cow;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
+#[cfg(any(target_os = "macos", test))]
+use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use serde::Deserialize;
@@ -15,16 +18,88 @@ pub fn fail<T>(message: String) -> Result<T, String> {
     Err(message)
 }
 
-fn create_parent_dirs(full_path: &Path) -> Result<(), String> {
-    let Some(parent_dir) = full_path.parent() else {
-        return fail("Failed to determine parent directory".into());
-    };
+static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-    if let Err(e) = fs::create_dir_all(parent_dir) {
-        return fail(format!("Failed to create directories for {full_path:#?}: {e}"));
+/// Fallback for filesystems lacking exclusive rename and hard links.
+/// The destination is exclusively created; a failed copy is removed. A sudden
+/// power loss can still leave an incomplete destination on these filesystems.
+#[cfg(any(target_os = "macos", test))]
+fn copy_no_replace(temp: &Path, target: &Path) -> std::io::Result<()> {
+    let mut source = File::open(temp)?;
+    let mut destination = OpenOptions::new().write(true).create_new(true).open(target)?;
+    let result = std::io::copy(&mut source, &mut destination).and_then(|_| destination.sync_all());
+    drop(destination);
+    if result.is_err() { let _ = fs::remove_file(target); }
+    result
+}
+
+/// Publish without replacing a destination; use a compatible fallback when needed.
+#[cfg(target_os = "macos")]
+fn publish_no_replace(temp: &Path, target: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn renamex_np(from: *const std::ffi::c_char, to: *const std::ffi::c_char, flags: std::ffi::c_uint) -> std::ffi::c_int;
     }
+    let source = CString::new(temp.as_os_str().as_bytes()).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+    let destination = CString::new(target.as_os_str().as_bytes()).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+    // RENAME_EXCL (macOS 10.12+) atomically fails if the destination exists.
+    if unsafe { renamex_np(source.as_ptr(), destination.as_ptr(), 0x00000004) } == 0 { Ok(()) }
+    else {
+        let error = std::io::Error::last_os_error();
+        // macOS ENOTSUP/EINVAL: some filesystems cannot honor RENAME_EXCL.
+        if matches!(error.raw_os_error(), Some(45 | 22)) { copy_no_replace(temp, target) }
+        else { Err(error) }
+    }
+}
 
-    Ok(())
+#[cfg(not(target_os = "macos"))]
+fn publish_no_replace(temp: &Path, target: &Path) -> std::io::Result<()> {
+    fs::hard_link(temp, target)
+}
+
+/// Publish a fully written file without replacing an existing destination.
+fn write_sample_safely(base: &Path, relative: &Path, data: &[u8]) -> Result<(), String> {
+    if relative.as_os_str().is_empty() || !relative.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err("Invalid sample path".into());
+    }
+    let base = fs::canonicalize(base).map_err(|e| format!("Invalid sample folder: {e}"))?;
+    let mut parent = base.clone();
+    let relative_parent = relative.parent().ok_or("Missing parent folder")?;
+    for component in relative_parent.components() {
+        let Component::Normal(name) = component else { return Err("Invalid sample path".into()); };
+        let next = parent.join(name);
+        match fs::create_dir(&next) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {},
+            Err(error) => return Err(format!("Cannot create sample folder: {error}")),
+        }
+        let metadata = fs::symlink_metadata(&next).map_err(|e| format!("Cannot access sample folder: {e}"))?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err("Sample folder contains a symbolic link or is not a directory".into());
+        }
+        parent = next;
+    }
+    let target = parent.join(relative.file_name().ok_or("Missing filename")?);
+    for _ in 0..32 {
+        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temp = parent.join(format!(".splicedd-{}-{sequence}.tmp", std::process::id()));
+        let mut file = match OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("Cannot create temporary file: {error}")),
+        };
+        let result = (|| {
+            file.write_all(data).map_err(|e| format!("Cannot write sample: {e}"))?;
+            file.sync_all().map_err(|e| format!("Cannot finish writing sample: {e}"))?;
+            drop(file);
+            publish_no_replace(&temp, &target).map_err(|e| format!("Cannot save sample without replacing an existing file: {e}"))?;
+            Ok(())
+        })();
+        let _ = fs::remove_file(&temp);
+        return result;
+    }
+    Err("Cannot allocate a temporary sample file".into())
 }
 
 /// The header that describes where to write the body of a `write_sample_file` request to.
@@ -83,29 +158,12 @@ pub async fn write_sample_file(request: Request<'_>) -> Result<(), String> {
         return fail(format!("Unsupported audio file extension (got {relative_path:?})"));
     }
 
-    let mut full_path = PathBuf::from(base_dir);
-    full_path.push(relative_path);
-
-    create_parent_dirs(&full_path)?;
-    let dirs_created = started.elapsed();
-
-    match File::create(&full_path) {
-        Ok(mut file) => {
-            if let Err(e) = file.write_all(&buffer) {
-                // A partially written file would be mistaken for a complete one later on.
-                drop(file);
-                let _ = fs::remove_file(&full_path);
-                return fail(format!("Failed to write to file {full_path:?}: {e}"));
-            }
-        },
-        Err(e) => {
-            return fail(format!("Failed to create file {full_path:?}: {e}"));
-        }
-    }
+    let full_path = PathBuf::from(&base_dir).join(&relative_path);
+    write_sample_safely(Path::new(&base_dir), Path::new(&relative_path), &buffer)?;
 
     log::info!(
-        "wrote {} bytes to {full_path:?} in {} (of which creating directories took {})",
-        buffer.len(), ms(started.elapsed()), ms(dirs_created)
+        "wrote {} bytes to {full_path:?} in {}",
+        buffer.len(), ms(started.elapsed())
     );
 
     Ok(())
@@ -157,4 +215,98 @@ pub async fn dir_exists(path: String) -> Result<bool, String> {
     let exists = !path.trim().is_empty() && PathBuf::from(&path).is_dir();
     log::trace!("dir_exists: {path:?} -> {exists}");
     Ok(exists)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir() -> PathBuf {
+        let id = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::var_os("SPLICEDD_TEST_TMPDIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let path = root.join(format!("splicedd-write-test-{}-{id}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn existing_files_are_never_replaced_and_temporary_files_are_removed() {
+        let base = temp_dir();
+        fs::write(base.join("sound.wav"), b"original").unwrap();
+        assert!(write_sample_safely(&base, Path::new("sound.wav"), b"replacement").is_err());
+        assert_eq!(fs::read(base.join("sound.wav")).unwrap(), b"original");
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn saves_complete_files_and_rejects_traversal() {
+        let base = temp_dir();
+        write_sample_safely(&base, Path::new("pack/sound.wav"), b"complete").unwrap();
+        assert_eq!(fs::read(base.join("pack/sound.wav")).unwrap(), b"complete");
+        assert!(write_sample_safely(&base, Path::new("../escape.wav"), b"bad").is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_directories_without_creating_files_outside_base() {
+        let base = temp_dir();
+        let outside = temp_dir();
+        std::os::unix::fs::symlink(&outside, base.join("link")).unwrap();
+        assert!(write_sample_safely(&base, Path::new("link/new/sound.wav"), b"bad").is_err());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        fs::remove_dir_all(base).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn fallback_copies_complete_data_without_overwriting() {
+        let base = temp_dir();
+        let source = base.join("source.tmp");
+        let target = base.join("sound.wav");
+        fs::write(&source, b"complete").unwrap();
+        copy_no_replace(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"complete");
+        assert!(copy_no_replace(&source, &target).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"complete");
+        assert!(copy_no_replace(&base.join("missing"), &base.join("new.wav")).is_err());
+        assert!(!base.join("new.wav").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn competing_fallback_writes_do_not_replace_each_other() {
+        let base = temp_dir();
+        let threads: Vec<_> = (0..8).map(|id| {
+            let base = base.clone();
+            std::thread::spawn(move || {
+                let source = base.join(format!("{id}.tmp"));
+                fs::write(&source, &[id; 32]).unwrap();
+                copy_no_replace(&source, &base.join("sound.wav"))
+            })
+        }).collect();
+        let successes = threads.into_iter().map(|thread| thread.join().unwrap()).filter(Result::is_ok).count();
+        assert_eq!(successes, 1);
+        let data = fs::read(base.join("sound.wav")).unwrap();
+        assert_eq!(data.len(), 32);
+        assert!(data.iter().all(|byte| *byte == data[0]));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn competing_writes_preserve_one_complete_file() {
+        let base = temp_dir();
+        let threads: Vec<_> = (0..8).map(|id| {
+            let base = base.clone();
+            std::thread::spawn(move || write_sample_safely(&base, Path::new("sound.wav"), &[id; 32]))
+        }).collect();
+        let successes = threads.into_iter().map(|thread| thread.join().unwrap()).filter(Result::is_ok).count();
+        assert_eq!(successes, 1);
+        let data = fs::read(base.join("sound.wav")).unwrap();
+        assert_eq!(data.len(), 32);
+        assert!(data.iter().all(|byte| *byte == data[0]));
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
 }

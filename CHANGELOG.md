@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-17
+
+### Added
+
+- Create local collections for sounds and packs, select multiple sounds, and search within favorites and collections using sound filters. Favorite-pack searches include their sounds.
+- Open dedicated pack and creator pages, including descriptions provided by Splice.
+- Pause or resume all downloads, switch between active and completed downloads, and follow progress from the sidebar.
+
+### Changed
+
+- Save audio without overwriting existing files, including on volumes that do not support hard links. On filesystems without exclusive rename, a sudden power loss can leave an incomplete file.
+- Choose the initial interface language from system preferences, while keeping a manual language choice.
+- Refine the layout, copy, search controls, tooltips, empty states, and loading placeholders.
+
 ## [2.5.0] - 2026-12-17
 
 ### Added
@@ -29,6 +43,7 @@
 
 - Replace the interface's character illustrations and update the Settings credits.
 
+[2.5.1]: https://github.com/qenterra/splicedd/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/qenterra/splicedd/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/qenterra/splicedd/tree/v2.4.0
 
